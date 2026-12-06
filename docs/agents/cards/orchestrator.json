@@ -1,0 +1,36 @@
+{
+  "name": "orchestrator",
+  "description": "Deterministic run controller for Policy Sentiment Intelligence: opens and tracks daily, report and watch-draft runs, and hands tasks to the specialist agents. Uses no LLM.",
+  "version": "0.1.0",
+  "supportedInterfaces": [
+    {
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0",
+      "url": "https://orchestrator.internal/a2a"
+    }
+  ],
+  "skills": [
+    {
+      "id": "start_run",
+      "name": "Start a run",
+      "description": "Input: kind (report, daily or watch_draft), watch_id and, for report runs, the period. Output: run_id and the initial run state.",
+      "inputModes": [
+        "application/json"
+      ],
+      "outputModes": [
+        "application/json"
+      ]
+    },
+    {
+      "id": "run_status",
+      "name": "Get run status",
+      "description": "Input: run_id. Output: the run's state, its tasks with their states, and any escalation waiting for the editor.",
+      "inputModes": [
+        "application/json"
+      ],
+      "outputModes": [
+        "application/json"
+      ]
+    }
+  ]
+}

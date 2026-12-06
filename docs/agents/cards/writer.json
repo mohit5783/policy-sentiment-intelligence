@@ -1,0 +1,25 @@
+{
+  "name": "writer",
+  "description": "Drafts the report briefing and eight headline variants from the findings pack alone, inserting figures and quotes by reference.",
+  "version": "0.1.0",
+  "supportedInterfaces": [
+    {
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0",
+      "url": "https://writer.internal/a2a"
+    }
+  ],
+  "skills": [
+    {
+      "id": "write_draft",
+      "name": "Write a draft",
+      "description": "Input: run_id, findings pack id, and optional critic or editor notes by reference. Output: the draft version id; the draft is saved through the reports MCP server.",
+      "inputModes": [
+        "application/json"
+      ],
+      "outputModes": [
+        "application/json"
+      ]
+    }
+  ]
+}

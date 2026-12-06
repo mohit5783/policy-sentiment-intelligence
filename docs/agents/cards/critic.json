@@ -1,0 +1,25 @@
+{
+  "name": "critic",
+  "description": "Checks a draft report: every number against the snapshot, every claim against the policy knowledge base, every quote against its mention, and that no one quoted is identifiable.",
+  "version": "0.1.0",
+  "supportedInterfaces": [
+    {
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0",
+      "url": "https://critic.internal/a2a"
+    }
+  ],
+  "skills": [
+    {
+      "id": "check_draft",
+      "name": "Check a draft",
+      "description": "Input: run_id and draft version id. Output: pass, or a list of fixes naming figures by figure_id and quotes by quote_id or mention_id, never by text.",
+      "inputModes": [
+        "application/json"
+      ],
+      "outputModes": [
+        "application/json"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "name": "classifier",
+  "description": "Labels Malaysian social mentions for sentiment, aspect, stance, emotion and sarcasm",
+  "version": "0.1.0",
+  "supportedInterfaces": [
+    {
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0",
+      "url": "https://classifier.internal/a2a"
+    }
+  ],
+  "skills": [
+    {
+      "id": "classify_batch",
+      "name": "Classify a batch of mentions",
+      "description": "Input: run_id and a mention id range. Output: count classified and the classification table version.",
+      "inputModes": [
+        "application/json"
+      ],
+      "outputModes": [
+        "application/json"
+      ]
+    },
+    {
+      "id": "classify_catchup",
+      "name": "Label outstanding mentions on report day",
+      "description": "Input: run_id and snapshot_id. Cancels the outstanding batch job and labels unlabelled mentions through the standard API, stopping at 08:00 MYT. Output: counts labelled and left unlabelled.",
+      "inputModes": [
+        "application/json"
+      ],
+      "outputModes": [
+        "application/json"
+      ]
+    }
+  ]
+}

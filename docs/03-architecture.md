@@ -310,6 +310,7 @@ Each cell is a grant on the agent's service account; a call outside its cell is 
 | warehouse | `get_snapshot(run_id)` | R | | R | R | R | | R | |
 | warehouse | `freeze_snapshot(run_id, watch, period)` | W | | | | | | | |
 | warehouse | `seal_snapshot(run_id)` | W | | | | | | | |
+| warehouse | `record_run_state(run_id, state, detail)` | W | | | | | | | |
 | warehouse | `write_classifications(batch)` | | | | W | | | | |
 | warehouse | `write_hygiene(batch)` | | | W | | | | | |
 | retrieval | `search_mentions(text, watch, period, aspect, k)` | | | | | R | | R | |
@@ -324,6 +325,7 @@ Each cell is a grant on the agent's service account; a call outside its cell is 
 | reports | `get_findings(run_id)` | | | | | | R | R | R |
 | reports | `save_draft(run_id, doc)` | | | | | | W | | |
 | reports | `get_draft(run_id)` | R | | | | | R | R | R |
+| reports | `save_critic_result(run_id, version_no, result)` | W | | | | | | | |
 | Meltwater (relay) | Saved searches, Boolean query help | | D | | | | | | |
 | Meltwater (relay) | Mention search, analytics | | R | | | R | | | |
 

@@ -1,0 +1,36 @@
+{
+  "name": "hygiene",
+  "description": "Scores mentions for likely bots, duplicates, coordinated bursts and off-topic matches with versioned rules and statistics. Uses no LLM and no identity beyond author_hash.",
+  "version": "0.1.0",
+  "supportedInterfaces": [
+    {
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0",
+      "url": "https://hygiene.internal/a2a"
+    }
+  ],
+  "skills": [
+    {
+      "id": "score_mentions",
+      "name": "Score new mentions",
+      "description": "Input: run_id and a mention id range from the daily cut. Output: counts set aside by reason and the hygiene_version used.",
+      "inputModes": [
+        "application/json"
+      ],
+      "outputModes": [
+        "application/json"
+      ]
+    },
+    {
+      "id": "score_period",
+      "name": "Score a whole period",
+      "description": "Input: run_id and snapshot_id. Output: counts set aside by reason, burst ids found across the period, and the hygiene_version used.",
+      "inputModes": [
+        "application/json"
+      ],
+      "outputModes": [
+        "application/json"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "name": "watch-builder",
+  "description": "Drafts a watch for a new policy: keywords in Malay, English, Chinese and Tamil, aspects with definitions, and a Meltwater Boolean query, for editor approval.",
+  "version": "0.1.0",
+  "supportedInterfaces": [
+    {
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0",
+      "url": "https://watch-builder.internal/a2a"
+    }
+  ],
+  "skills": [
+    {
+      "id": "draft_watch",
+      "name": "Draft a watch",
+      "description": "Input: watch_id, policy references, and the cadence and report template set by an admin. Output: a draft watch config with rationale and a draft Meltwater Boolean query; nothing activates without editor approval.",
+      "inputModes": [
+        "application/json"
+      ],
+      "outputModes": [
+        "application/json"
+      ]
+    }
+  ]
+}

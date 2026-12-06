@@ -1096,6 +1096,7 @@ The findings pack is the writer's only data input. Every figure carries metric n
     "drivers":  {"type": "array", "items": {"$ref": "#/$defs/driver"}},
     "clusters": {"type": "array", "items": {"$ref": "#/$defs/cluster"}},
     "quotes":   {"type": "array", "items": {"$ref": "#/$defs/quote"}},
+    "open_questions": {"type": "array", "items": {"$ref": "#/$defs/open_question"}},
     "coverage": {"$ref": "#/$defs/coverage"}
   },
   "$defs": {
@@ -1163,6 +1164,16 @@ The findings pack is the writer's only data input. Every figure carries metric n
         "name": {"type": "string", "maxLength": 80},
         "figure_ids": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/figure_id"}},
         "quote_ids": {"type": "array", "items": {"$ref": "#/$defs/quote_id"}}
+      }
+    },
+    "open_question": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["question_id", "question", "params"],
+      "properties": {
+        "question_id": {"type": "string", "pattern": "^OQ[0-9]{2}$"},
+        "question":    {"type": "string", "maxLength": 400},
+        "params":      {"type": "object"}
       }
     },
     "quote": {

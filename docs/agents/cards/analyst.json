@@ -1,0 +1,25 @@
+{
+  "name": "analyst",
+  "description": "Builds the findings pack for a report run: named metrics, spikes tied to dated policy events, theme clusters and representative quotes without names. Never states a number a tool did not return.",
+  "version": "0.1.0",
+  "supportedInterfaces": [
+    {
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0",
+      "url": "https://analyst.internal/a2a"
+    }
+  ],
+  "skills": [
+    {
+      "id": "build_findings",
+      "name": "Build the findings pack",
+      "description": "Input: run_id and snapshot_id. Output: the findings pack id and summary counts; the pack is saved through the reports MCP server.",
+      "inputModes": [
+        "application/json"
+      ],
+      "outputModes": [
+        "application/json"
+      ]
+    }
+  ]
+}

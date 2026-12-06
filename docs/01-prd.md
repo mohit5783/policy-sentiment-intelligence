@@ -347,17 +347,18 @@ Acceptance criteria:
 
 #### FR-18 Enforce roles
 
-People sign in with SSO and hold one of three roles: editor, analyst or admin. The editor console sits behind Identity-Aware Proxy.
+People sign in with SSO and hold one of four roles: editor, analyst, admin or annotator. The editor console sits behind Identity-Aware Proxy.
 
-| Capability | Editor | Analyst | Admin |
-| --- | --- | --- | --- |
-| Read drafts, findings packs and aggregate metrics | Yes | Yes | Yes |
-| Read a quoted mention by `mention_id` (text and `author_hash` only) | Yes | Yes | No |
-| Approve, edit or send back a report | Yes | No | No |
-| Approve a new or changed watch | Yes | No | No |
-| Create, edit, pause or retire a watch | No | No | Yes |
-| Manage roles | No | No | Yes |
-| Search, list or filter mentions by author | No | No | No |
+| Capability | Editor | Analyst | Admin | Annotator |
+| --- | --- | --- | --- | --- |
+| Read drafts, findings packs and aggregate metrics | Yes | Yes | Yes | No |
+| Read a quoted mention by `mention_id` (text and `author_hash` only) | Yes | Yes | No | No |
+| Approve, edit or send back a report | Yes | No | No | No |
+| Approve a new or changed watch | Yes | No | No | No |
+| Create, edit, pause or retire a watch | No | No | Yes | No |
+| Manage roles | No | No | Yes | No |
+| Label gold-set items in the labelling queue (text only, never `author_hash`) | No | No | No | Yes |
+| Search, list or filter mentions by author | No | No | No | No |
 
 Acceptance criteria:
 - Every capability is enforced on the server by role, not only hidden in the interface.

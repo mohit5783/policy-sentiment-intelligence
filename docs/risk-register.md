@@ -140,7 +140,7 @@ R-09 is held by removing the path, not by trusting a policy. Each layer below bl
 | Actions | The system reads only; it never posts, replies, reports or flags | [Security and threat model](11-security-and-threat-model.md) |
 | Audit | Every MCP call, model call and report version is logged with its `run_id` | [SLOs and observability](12-slos-and-observability.md) |
 
-Two residual paths remain, and both sit outside every agent. First, anyone holding the hash salt could hash a known handle and look for it, so the salt is kept in Secret Manager, readable only by the ingest service accounts. Second, the raw bucket holds payloads exactly as received except for author identifiers, which collectors replace with `author_hash` before writing, and no MCP server exposes the bucket.
+Two residual paths remain, and both sit outside every agent. First, anyone holding the hash salt could hash a known handle and look for it, so the salt is kept in Secret Manager, readable only by the ingest service accounts. Second, the raw bucket holds payloads exactly as received except for author identifiers, which collectors replace with `author_hash`, and in-text `@handle` tokens, which they replace with `@user`, before writing, and no MCP server exposes the bucket.
 
 ### Model quality
 

@@ -674,16 +674,16 @@ The classifier emits counts, distributions and timings, each tagged with `run_id
 
 | Metric | What it measures | Alert |
 | --- | --- | --- |
-| `classifier/requests` by state and rung | Requests built, submitted, valid, invalid, written, unlabelled | Unlabelled after catch-up above zero: platform engineer |
-| `classifier/invalid_rate` by reason and rung | Share of requests failing validation | First-attempt rate more than twice its trailing 28-day median |
-| `classifier/confidence` by language | Distribution of `c` per job | Median for a language below its trailing 28-day range ([R-15](../risk-register.md#model-quality)) |
-| `classifier/label_share` by language and field | Shares of each sentiment label, stance, emotion, the sarcasm rate and aspects per mention, per job, against the last sealed snapshot's shares from `run_metric` | A share outside its trailing 28-day range ([R-18](../risk-register.md#model-quality)) |
-| `classifier/tokens` by path | `tokens_in`, `tokens_out` per request from the response usage | Weekly total more than its planning figure ([R-27](../risk-register.md#cost)) |
-| `classifier/catchup_spend` | Estimated standard-API spend per run at list price plus the 10% premium | Above US$0.34 in a weekly run ([NFR-7](../01-prd.md#nfr-7-cost-planning-figures)) |
-| `classifier/job_duration` | Submission to terminal state | Sunday's job not finished by 07:00 MYT Monday ([R-23](../risk-register.md#operations)) |
-| `classifier/instruction_like_items` | Items matching fixed patterns such as "ignore … instructions" or role markers, counted in code before rendering | Any request with such items that fails validation ([R-20](../risk-register.md#security)) |
-| `classifier/shadow_agreement` by field | Agreement between shadow and current labels on the same mentions | Reviewed before promotion; no automatic alert |
-| `classifier/backlabel_coverage` | Share of the promotion window labelled by the promoting version | A promotion not complete within seven daily jobs |
+| `psi/classifier/requests` by state and rung | Requests built, submitted, valid, invalid, written, unlabelled | Unlabelled after catch-up above zero: platform engineer |
+| `psi/classifier/invalid_rate` by reason and rung | Share of requests failing validation | First-attempt rate more than twice its trailing 28-day median |
+| `psi/classifier/confidence` by language | Distribution of `c` per job | Median for a language below its trailing 28-day range ([R-15](../risk-register.md#model-quality)) |
+| `psi/classifier/label_share` by language and field | Shares of each sentiment label, stance, emotion, the sarcasm rate and aspects per mention, per job, against the last sealed snapshot's shares from `run_metric` | A share outside its trailing 28-day range ([R-18](../risk-register.md#model-quality)) |
+| `psi/classifier/tokens` by path | `tokens_in`, `tokens_out` per request from the response usage | Weekly total more than its planning figure ([R-27](../risk-register.md#cost)) |
+| `psi/classifier/catchup_spend` | Estimated standard-API spend per run at list price plus the 10% premium | Above US$0.34 in a weekly run ([NFR-7](../01-prd.md#nfr-7-cost-planning-figures)) |
+| `psi/classifier/job_duration` | Submission to terminal state | Sunday's job not finished by 07:00 MYT Monday ([R-23](../risk-register.md#operations)) |
+| `psi/classifier/instruction_like_items` | Items matching fixed patterns such as "ignore … instructions" or role markers, counted in code before rendering | Any request with such items that fails validation ([R-20](../risk-register.md#security)) |
+| `psi/classifier/shadow_agreement` by field | Agreement between shadow and current labels on the same mentions | Reviewed before promotion; no automatic alert |
+| `psi/classifier/backlabel_coverage` | Share of the promotion window labelled by the promoting version | A promotion not complete within seven daily jobs |
 
 Log events (structured JSON, ids and counts only): `task.received`, `bundle.checked`, `selection.done`, `request.built`, `job.submitted`, `job.state`, `request.validated` (with reason code), `request.written` (rows inserted), `catchup.cancelled_job`, `catchup.deadline`, `task.completed`. Every model call is also written to the audit log by request id, with token counts and latency.
 

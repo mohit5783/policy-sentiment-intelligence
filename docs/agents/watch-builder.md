@@ -324,12 +324,12 @@ cadence: weekly
 languages: [ms, en, zh, ta]
 meltwater_search_id: <saved search id>
 keywords:                                  # illustrative excerpt
-  ms: ["subsidi minyak", "subsidi ron95", "harga minyak", "kuota petrol", "subsidy minyak", "ron 95"]
-  en: ["fuel subsidy", "ron95 subsidy", "petrol subsidy"]
-  zh: ["燃油津贴", "汽油津贴", "RON95津贴"]
+  ms: ["subsidi minyak", "subsidi bahan api", "harga minyak", "subsidi petrol", "subsidy minyak"]
+  en: ["fuel subsidy", "petrol subsidy", "fuel price"]
+  zh: ["燃油津贴", "汽油津贴", "油价"]
   ta: ["எரிபொருள் மானியம்", "பெட்ரோல் மானியம்"]
 owned_posts: tag:fuel_subsidy
-aspects: [price, quota, eligibility, pump_process, foreigners, fiscal_savings]
+aspects: [price, allowance, eligibility, access, leakage, fiscal_savings]
 report_template: weekly_briefing_v1
 ```
 
@@ -342,7 +342,7 @@ The watch builder's service account holds grants on two servers and nothing else
 | Server | Tool | Access | Used for |
 | --- | --- | --- | --- |
 | `policy-kb` | `get_policy(watch)` | Read | Official texts by section; for a changed watch, also the approved config, aspect definitions and watch memory |
-| `policy-kb` | `get_events(watch, from, to)` | Read | Dated policy events, to find aspects tied to changes (for example a new quota) |
+| `policy-kb` | `get_events(watch, from, to)` | Read | Dated policy events, to find aspects tied to changes (for example a new allowance) |
 | Meltwater, through `meltwater-relay` | Boolean query help | Read | Syntax checks and suggestions for the draft query |
 | Meltwater, through `meltwater-relay` | Saved searches | Draft | Look up a saved search by name; create one saved search per draft. No export. |
 | Meltwater, through `meltwater-relay` | Mention search | Read | Small samples of recent mentions for the query test |
@@ -377,7 +377,7 @@ The context builder assembles the packet with fixed parts first, so repeated cal
 | 2 | Malaysian slang glossary | Git, shared with the classifier | Fixed; the source of slang and misspelling patterns |
 | 3 | Canonical watch config shape, with the `fuel_subsidy` config as a worked example | Git | Fixed |
 | 4 | Admin settings | `draft_watch` input | Cadence, template, `owned_posts`, `scope_note` |
-| 5 | Policy texts by section, with section ids | `get_policy(watch)` | Whole if under 50,000 tokens. Otherwise newest documents first, in section order, up to 50,000 tokens; omitted sections are listed in `notes_for_editor`. |
+| 5 | Policy texts by section, with section ids | `get_policy(watch)` | `get_policy` with `include_full_text`: whole if under 50,000 tokens; otherwise the server returns the newest documents first, in section order, up to 50,000 tokens, and lists the rest in `omitted_sections`, which the agent copies into `notes_for_editor`. |
 | 6 | Dated events | `get_events(watch, from, to)` | All events from the earliest policy document's date to the run date |
 | 7 | Approved config, aspect definitions and watch memory | `get_policy(watch)` | Changed watch only. Standing corrections are binding. |
 | 8 | Query-test samples | Relay mention search | Per round only; text numbered 1..n inside a data block, author fields already removed by the relay; never carried into the artifact |
@@ -403,13 +403,13 @@ flowchart TD
 Notice that the loop stops on the first of three limits (no improvement, three rounds, 30 relay calls), so a draft always returns in bounded time and cost.
 
 1. **Read the policy.** Call `get_policy(watch_id)` and check that every id in `policy_doc_ids` is present. If any is missing, the task fails with `policy_text_missing` and the console tells the admin; the agent never drafts from memory of a policy. Call `get_events(watch_id, from, to)` for the dated timeline. For a changed watch, read the approved config, aspect definitions and watch memory from the same call.
-2. **Derive aspects.** Propose three to eight aspects, each a facet people react to separately (for the example watch: `price`, `quota`, `eligibility`, `pump_process`, `foreigners`, `fiscal_savings`). Each aspect gets:
+2. **Derive aspects.** Propose three to eight aspects, each a facet people react to separately (for the example watch: `price`, `allowance`, `eligibility`, `access`, `leakage`, `fiscal_savings`). Each aspect gets:
    - a definition of one or two sentences that an annotator can apply to a single comment;
    - `includes` and `excludes` lines that settle the nearest confusions (for example `price` covers the pump price, `fiscal_savings` covers what the government saves);
-   - at least one invented example per watch language, each marked illustrative, such as "Bagus la tu, tunggu 3 jam kat pam" (illustrative) for `pump_process`;
-   - a `basis`: the policy section, event or query-test round the aspect rests on. An aspect from public discussion alone (such as `foreigners`) must show the round in which it appeared.
+   - at least one invented example per watch language, each marked illustrative, such as "Bagus la tu, tunggu 3 jam kat pam" (illustrative) for `access`;
+   - a `basis`: the policy section, event or query-test round the aspect rests on. An aspect from public discussion alone (such as `leakage`) must show the round in which it appeared.
 3. **Build keyword lists.** One list per language, each term tagged by kind and entity:
-   - Malay: formal terms, abbreviations (`ron95`, `ron 95`), common misspellings and code-mixed forms (`subsidy minyak`), and slang from the glossary.
+   - Malay: formal terms, abbreviations, common misspellings and code-mixed forms (`subsidy minyak`), and slang from the glossary.
    - English, including Manglish: formal and colloquial terms.
    - Chinese: simplified and traditional characters, the terms Malaysian Chinese-language outlets use, and romanised product names.
    - Tamil: Tamil script and common romanised forms.
@@ -493,7 +493,7 @@ Every log line, model call and tool call carries the draft's `run_id` ([SLOs and
 ## Security and privacy
 
 - **No personal names.** No term, exclusion or query part names a person; a `person` tag fails validation, and the editor refuses any draft naming a private individual ([R-09](../risk-register.md)). The query grammar has no author or source operator, so a watch cannot follow an account.
-- **No credentials.** The Meltwater token lives in Secret Manager and is read only by `meltwater-relay`; the agent never sees it ([Architecture](../03-architecture.md#the-meltwater-relay)). The agent authenticates with its own service account, which holds grants only on `policy-kb` and the relay, plus its Vertex AI role.
+- **No credentials.** The Meltwater token lives in Secret Manager and is read only by `meltwater-relay` and the `collect-meltwater` job; the agent never sees it ([Architecture](../03-architecture.md#the-meltwater-relay)). The agent authenticates with its own service account, which holds grants only on `policy-kb` and the relay, plus its Vertex AI role.
 - **No author data.** The relay removes author fields from Meltwater results, so sampled mentions reach the model as text only.
 - **No comment text out.** Samples stay inside the task; the artifact holds counts, invented examples and terms. Mention text seen through Meltwater can never be quoted in a report, because every quote must resolve to a `mention_id` in a snapshot.
 - **Untrusted text.** Sample text is data in a delimited block; judgements are short codes; numbers are computed in code.

@@ -208,15 +208,14 @@ The orchestrator holds the fewest tool grants of any agent, and two of its write
 
 | Server | Tool | Access | Used for |
 | --- | --- | --- | --- |
-| warehouse | `freeze_snapshot(run_id, watch, period)` | Write (orchestrator only) | Fix `snapshot_id`, the period, the ingest high-water mark and every pin at 07:00 MYT; writes the `frozen` row of `psi.runs` |
+| warehouse | `freeze_snapshot(run_id, watch, period)` | Write (orchestrator only) | Fix `snapshot_id`, the period, the ingest high-water mark and every pin at 07:00 MYT; writes the `frozen` row of `psi.runs`. Returns the completeness check: source-day volumes against the trailing 28-day median, and the retained mentions still without a current-version label |
 | warehouse | `seal_snapshot(run_id)` | Write (orchestrator only) | Fix `sealed_at`, counts, `mention_set_fingerprint` and daily aggregates once every task writing rows for the period has completed |
 | warehouse | `record_run_state(run_id, state, detail)` | Write (orchestrator only) | Append the other state rows of `psi.runs` (`opened`, `analysing`, `drafting`, `checking`, `editor_review`, `approved`, `failed`), with ids and versions only in `detail` |
-| warehouse | `run_metric(name, params)` | Read | The completeness check: `coverage_summary` over the frozen pins, giving source-day volumes against the trailing 28-day median and the retained mentions still without a current-version label |
 | warehouse | `get_snapshot(run_id)` | Read | On a re-run, learn whether the run froze or sealed and read its pins; fill `snapshot_id` in `run_status` |
 | reports | `get_draft(run_id)` | Read | Confirm that a draft version, its critic result or an editor approval exists before acting on it |
 | reports | `save_critic_result(run_id, version_no, result)` | Write (orchestrator only) | Store the critic's returned result on the draft version, once; the critic itself holds no write grant |
 
-It has no grant on `query_mentions`, `search_*`, `get_policy`, `get_events`, `get_findings` or any Meltwater tool, so it has no path to a comment's text. Every call carries the run's `run_id` in `_meta`; the daily execution id and the watch-draft id fill the same field.
+It has no grant on `query_mentions`, `run_metric`, `search_*`, `get_policy`, `get_events`, `get_findings` or any Meltwater tool, so it has no path to a comment's text. Every call carries the run's `run_id` in `_meta`; the daily execution id and the watch-draft id fill the same field.
 
 Apart from MCP, the orchestrator reads and writes its own control tables in the Cloud SQL `ops` schema (see [Run records](#run-records)), as [Architecture](../03-architecture.md#stores-and-who-writes-them) assigns.
 
@@ -355,8 +354,8 @@ stateDiagram-v2
     sealed --> analysing: build_findings sent
     analysing --> drafting: findings pack valid
     drafting --> checking: draft saved, check_draft sent
-    checking --> drafting: fail on draft 1 or 2, notes to writer
-    checking --> editor_review: pass, or third failure with notes
+    checking --> drafting: fail, not final, notes to writer
+    checking --> editor_review: pass, or final failure with notes
     editor_review --> editor_review: edit with a changed figure or quote, re-checked
     editor_review --> drafting: send back, new cycle
     editor_review --> approved: approve
@@ -377,8 +376,8 @@ Notice that the snapshot is sealed before any LLM reads it, that every loop (cri
 | `sealed` | `seal_snapshot` returns; called by the `dispatch_task` that sends `build_findings`, so the seal and the first read are one step | Sends `build_findings` | Task sent |
 | `analysing` | `build_findings` sent | Waits; on completion, validates the artifact and reads the findings pack version | Findings pack valid |
 | `drafting` | `write_draft` sent: first draft, a fix round, or a send-back | Sets `critic_round` (0 for a first draft, then 1 and 2) and `cycle` | Draft version returned |
-| `checking` | `check_draft` sent | On pass: `next = editor_review`. On fail with `critic_round` below 2: `next = write_draft` with the critic notes flag. On a third failure: `next = editor_review`, marked failed; the critic has already removed identifying quotes in code | Critic result returned |
-| `editor_review` | Pass or third failure | Raises the link-only "draft ready" notice; records whether 10:00 MYT was met; waits for the console's callback | The editor approves, edits or sends back |
+| `checking` | `check_draft` sent | Stores the result with `save_critic_result`, then routes on it. `verdict` pass: `next = editor_review`. Fail with `final` false: `next = write_draft` with the critic notes flag. Fail with `final` true (a third failure, or `escalate_now` because the findings pack itself is wrong): `next = editor_review`, marked failed, with `removed_quote_ids` already set by the critic; `escalate_now` also alerts the platform engineer at once | Critic result returned |
+| `editor_review` | Pass, or a final failure | Raises the link-only "draft ready" notice; records whether 10:00 MYT was met; waits for the console's callback | The editor approves, edits or sends back |
 | `approved` | `close_run(approved)` after `get_draft` shows an approved version | Closes the run; the workflow then runs `embed` on the approved sections for `search_reports` | Terminal |
 | `failed` | A task fails after the orchestrator's retry, or a step cannot complete | Raises the escalation; keeps every output already produced | A re-run, which reuses `run_id` and `snapshot_id` |
 
@@ -456,7 +455,7 @@ Every failure ends retried, stated as a gap, or escalated to a person; none is h
 | Another source-day has no data, or is below a quarter of its trailing 28-day median | Completeness check | Platform engineer; the editor through the coverage and limits box if the gap is confirmed | Run continues |
 | Mentions still unlabelled after catch-up | `classify_catchup` artifact | Platform engineer; the editor through the coverage and limits box | Excluded from figures and stated |
 | 09:30 MYT reached without a critic pass or a third failure | Any step call or poll | Editor, with the current step | Run continues |
-| Third critic failure | `check_draft` artifact | Editor: the draft arrives marked as failed, with notes and failing numbers highlighted | `editor_review` |
+| Final critic failure: a third failure, or `escalate_now` | `check_draft` artifact | Editor: the draft arrives marked as failed, with notes and failing numbers highlighted. On `escalate_now`, also the platform engineer at once: the findings pack does not match its snapshot | `editor_review` |
 | A task fails after the orchestrator's retry | `dispatch_task` | Platform engineer; editor if a report-day checkpoint is at risk | `failed`; re-run from the snapshot |
 | Reason `model_unavailable` | Failed task | Editor and platform engineer | As above. The orchestrator never swaps models; the platform engineer may switch to a fallback with a current gate pass ([Model rollback runbook](../runbooks/model-rollback.md)) |
 | A task enters input-required | Push or poll | Editor | The orchestrator sends no answer; the task fails at its step timeout and follows the retry rule |
@@ -615,7 +614,7 @@ The orchestrator can start and steer every run, so its identity is narrow and it
 
 | Control | How |
 | --- | --- |
-| Identity | One service account. Grants: Cloud Run invoker on the six specialists; the six MCP tools above; read and write on its `ops` tables, read on `ops.watches` and the working-day calendar, and write on `ops.watches.draft_config`; permission to start executions of, and send callbacks to, the three PSI workflows; insert on `ops.audit_log` |
+| Identity | One service account. Grants: Cloud Run invoker on the six specialists; the five MCP tools above; read and write on its `ops` tables, read on `ops.watches` and the working-day calendar, and write on `ops.watches.draft_config`; permission to start executions of, and send callbacks to, the three PSI workflows; insert on `ops.audit_log` |
 | Denied | No Vertex AI role, no BigQuery or Cloud Storage role, no Secret Manager access, no grant on any tool that returns comment text |
 | Who may call it | A2A: the editor console's service account only. Step interface: the Cloud Workflows service account only. Push endpoint: the six specialists' service accounts only, with a per-task token. All over mutual TLS with internal ingress |
 | References only | Messages and artifacts validate against schemas that admit ids and versions only ([ADR 0006](../adr/0006-a2a-between-agents-mcp-for-tools.md)); its tables and logs hold no comment text |

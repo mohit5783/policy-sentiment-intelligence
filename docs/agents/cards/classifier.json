@@ -24,7 +24,7 @@
     {
       "id": "classify_catchup",
       "name": "Label outstanding mentions on report day",
-      "description": "Input: run_id and snapshot_id. Cancels the outstanding batch job and labels unlabelled mentions through the standard API, stopping at 08:00 MYT. Output: counts labelled and left unlabelled.",
+      "description": "Input: run_id, watch_id, snapshot_id, a mention id range and the stop time. Cancels the outstanding batch job and labels unlabelled mentions through the standard API, stopping at 08:00 MYT. Output: counts labelled and left unlabelled.",
       "inputModes": [
         "application/json"
       ],

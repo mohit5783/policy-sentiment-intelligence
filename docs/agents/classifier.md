@@ -249,7 +249,7 @@ The classifier's service account holds six MCP tools and one bounded exception f
 
 | Server | Tool | Access | What the classifier uses it for |
 | --- | --- | --- | --- |
-| `warehouse` | `query_mentions(watch, period, filters)` | R | Select retained mentions (not set aside, not a client post) that have no non-shadow row from a given version. Returns `mention_id`, `lang`, `platform`, `kind`, `is_owned`, `published_at`, `parent_title`, `text`, `text_sha256`; the classifier drops the `author_hash` the server returns. |
+| `warehouse` | `query_mentions(watch, period, filters)` | R | Select retained mentions (not set aside, not a client post) that have no non-shadow row from a given version. The `labelling` view returns `mention_id`, `lang`, `platform`, `kind`, `is_owned`, `published_at`, `parent_title`, `text` and `text_sha256`, and no `author_hash`. |
 | `warehouse` | `run_metric(name, params)` | R | Observability only: label shares of the latest sealed snapshot (`sentiment_label_share`, `stance_distribution`, `emotion_distribution`) as the baseline for distribution-shift alerts. |
 | `warehouse` | `get_snapshot(run_id)` | R | Catch-up: pinned `model_version`, `prompt_version`, period, `ingest_hwm` and gate languages. |
 | `warehouse` | `write_classifications(batch)` | W, sole owner | Merge one staged, validated request into `psi.classifications`. |
@@ -355,7 +355,7 @@ An item is the compact object defined in [Data model](../04-data-model.md#classi
 
 Every string value is JSON-encoded, and `<` and `>` inside it are written as `<` and `>`. No item text can therefore close the `<items>` or `<examples>` block, whatever it contains.
 
-A few-shot example is one line `{"item": {...}, "label": {...}}`: the gold item in the same item shape without `i`, and its adjudicated label encoded to the same short codes without `c`. Its aspect codes use the bundle's code map, so `a4` always means `pump_process` for `fuel_subsidy`.
+A few-shot example is one line `{"item": {...}, "label": {...}}`: the gold item in the same item shape without `i`, and its adjudicated label encoded to the same short codes without `c`. Its aspect codes use the bundle's code map, so `a4` always means `access` for `fuel_subsidy`.
 
 ## Procedure
 
@@ -436,7 +436,7 @@ Notice that nothing reaches `psi.classifications` except whole, validated reques
 
 ### The invalid-output ladder
 
-A request is invalid when it has no result row, an error status, a truncated answer, or fails any check in [Output validation](#output-validation). Each failed attempt moves it one rung; no rung writes part of a request ([CANON decision recorded in ADR 0008](../adr/0008-batch-labelling-50-per-request.md)).
+A request is invalid when it has no result row, an error status, a truncated answer, or fails any check in [Output validation](#output-validation). Each failed attempt moves it one rung; no rung writes part of a request ([ADR 0008](../adr/0008-batch-labelling-50-per-request.md)).
 
 | Rung | What happens | Where |
 | --- | --- | --- |
@@ -544,13 +544,13 @@ The planning bound of at most US$0.34 a week covers final-day mentions labelled 
 
 A new classifier version earns traffic in three steps, and a snapshot never needs two versions to cover its period or its trailing 28 days ([Data model](../04-data-model.md#classifications); [Model rollback runbook](../runbooks/model-rollback.md)).
 
-1. **Candidate.** The new bundle (and any new code) ships as a new Cloud Run revision of `classifier` with 10% of traffic. Whichever revision serves a task, the task labels with the `current` version, so every mention gets its normal label. The candidate revision also adds a shadow copy of each request it builds, rendered with the candidate bundle under its `-rc` tag; those rows carry `is_shadow = TRUE`, and no metric reads them. Because the candidate revision serves about 10% of tasks, shadow labels cover about 10% of requests. Meanwhile the release gate runs on the held-out set in staging.
-2. **Promoting.** When the gate passes and the platform engineer has reviewed the canary comparison, the release pipeline tags the same commit without `-rc`, records it as `promoting` with `backlabel_from` set to the open period's start less 28 days, and moves traffic to 100%. From the next daily task, the promoting version labels every new mention alongside the current one, and also labels the backlog from `backlabel_from` in the following daily jobs, at most `max_backlabel_requests` per job (a bundle setting) so each job still finishes within its window. The current version stays the one snapshots pin.
+1. **Candidate.** The release pipeline records the new bundle as `candidate` in `ops.classifier_releases` (any new code ships first as an ordinary Cloud Run release, labelling with the `current` version). Every `classify_batch` task labels with the `current` version, so every mention gets its normal label, and also adds a shadow copy of a seeded 10% of the requests it builds, chosen by a hash of the request's first `mention_id`, rendered with the candidate bundle under its `-rc` tag. Those rows carry `is_shadow = TRUE`, and no metric reads them. Over seven daily cycles every watch therefore gets shadow labels on about 10% of its requests. Meanwhile the release gate runs on the held-out set in staging.
+2. **Promoting.** When the gate passes and the platform engineer has reviewed the canary comparison, the release pipeline tags the same commit without `-rc`, records it as `promoting` with `backlabel_from` set to the open period's start less 28 days, and stops the shadow copies. From the next daily task, the promoting version labels every new mention alongside the current one, and also labels the backlog from `backlabel_from` in the following daily jobs, at most `max_backlabel_requests` per job (a bundle setting) so each job still finishes within its window. The current version stays the one snapshots pin.
 3. **Current.** When a task reports `promotion_coverage_complete`, the orchestrator marks the promoting version `current` and the old one `retired`. The next freeze pins the new version, and its labels cover the open period and the trailing 28 days.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> candidate: bundle tagged rc, revision at 10 percent
+    [*] --> candidate: bundle tagged rc, shadows 10 percent of requests
     candidate --> rejected: gate fails
     candidate --> promoting: gate passes, canary reviewed
     promoting --> current: backlog labelled, coverage complete
@@ -565,7 +565,7 @@ The promoted version's rows are written under the release tag, not the `-rc` tag
 
 ## Prompt outline
 
-The prompt is the fixed prefix (parts 1–5 of the packet) plus a fixed closing line. Its sections and rules are below; the full text lives in the bundle, and the label definitions it carries match the [Annotation guidelines](../08-annotation-guidelines.md) of the same version. Every comment in this section is invented and illustrative; codes use the `fuel_subsidy` map (`a1` price, `a2` quota, `a3` eligibility, `a4` pump_process, `a5` foreigners, `a6` fiscal_savings).
+The prompt is the fixed prefix (parts 1–5 of the packet) plus a fixed closing line. Its sections and rules are below; the full text lives in the bundle, and the label definitions it carries match the [Annotation guidelines](../08-annotation-guidelines.md) of the same version. Every comment in this section is invented and illustrative; codes use the `fuel_subsidy` map (`a1` price, `a2` allowance, `a3` eligibility, `a4` access, `a5` leakage, `a6` fiscal_savings).
 
 | Section | Rules it states |
 | --- | --- |
@@ -601,7 +601,7 @@ Illustrative items showing stance and sentiment apart:
 
 | Illustrative comment (invented) | `s` | `a` | `sp` | `sg` | Why |
 | --- | --- | --- | --- | --- | --- |
-| "Subsidi bersasar memang patut, tapi beratur kat pam hari ni teruk gila" | −30 | `a4` −70 | `S` | `N` | Supports the policy; unhappy with the pump queue |
+| "Subsidi untuk yang layak memang patut, tapi beratur kat stesen hari ni teruk gila" | −30 | `a4` −70 | `S` | `N` | Supports the policy; unhappy with the station queue |
 | "Konsep okay, tapi kerajaan ni semua benda lambat" | −40 | none | `S` | `O` | Backs the idea, opposes the government's delivery |
 | "Finally the rich stop enjoying cheap petrol. Good." | 60 | `a3` 60 | `S` | `N` | Positive and supportive |
 | "Terima kasih kerajaan, dapat juga bulan ni 🙏", with `o` `1` | 70 | none | `S` | `S` | Relief aimed at the government on its own post |
@@ -614,7 +614,47 @@ Validation runs in code on every result row before anything is staged. A request
 The schema is the one in [Data model](../04-data-model.md#classifier-input-items-and-short-codes), copied here unchanged:
 
 ```json
-@@CLASSIFIER_SCHEMA@@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://psi.internal/schemas/classifier-output/1.json",
+  "title": "Classifier output for one request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["r"],
+  "properties": {
+    "r": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["i", "s", "a", "sp", "sg", "e", "x", "c"],
+        "properties": {
+          "i":  {"type": "integer", "minimum": 1, "maximum": 50},
+          "s":  {"type": "integer", "minimum": -100, "maximum": 100},
+          "a":  {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["k", "s"],
+              "properties": {
+                "k": {"type": "string", "pattern": "^a[1-9][0-9]?$"},
+                "s": {"type": "integer", "minimum": -100, "maximum": 100}
+              }
+            }
+          },
+          "sp": {"enum": ["S", "O", "M", "N"]},
+          "sg": {"enum": ["S", "O", "M", "N"]},
+          "e":  {"enum": ["an", "wo", "re", "ap", "mo", "no"]},
+          "x":  {"enum": [0, 1]},
+          "c":  {"type": "integer", "minimum": 0, "maximum": 100}
+        }
+      }
+    }
+  }
+}
 ```
 
 Checks, in order, each with the reason code it records:

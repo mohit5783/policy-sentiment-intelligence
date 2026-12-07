@@ -291,7 +291,7 @@ Notes on the rules:
 
 - **Recompute once per call.** C5 groups figures by metric and parameters, so a split metric that feeds many figures is run once. Recomputation is exact because metrics read pinned table versions and the bootstrap is seeded from the `snapshot_id` ([Data model](../04-data-model.md#what-makes-the-recomputation-exact)).
 - **Precision shown.** A figure passes when the recomputed value and the pack value render to the same string. A difference hidden by rounding is not a mismatch; one visible on the page is.
-- **Allow-lists.** Plate patterns collide with ordinary tokens such as fuel grade names (for example `RON95`), so C4 and C7 share an allow-list kept in the style guide and the rule set, versioned with `rules_version`.
+- **Allow-lists.** Plate patterns collide with ordinary tokens such as fuel grade names, so C4 and C7 share an allow-list kept in the style guide and the rule set, versioned with `rules_version`.
 - **Handles at ingest.** Collectors already replace `@handle` with `@user` ([ADR 0009](../adr/0009-aggregate-only-reporting.md)); C7 still checks, because a handle can appear without the `@` sign or inside a link.
 - **`author_hash` stays in code.** C6 reads hashes to count quotes per author and discards them; they never enter the packet, the result or a log line.
 

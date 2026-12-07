@@ -2,7 +2,7 @@
 
 *Status: Development in progress · Not yet deployed · Deployment plan complete · Last updated: December 2026*
 
-PSI's agent layer is seven Cloud Run services arranged as a hub and spoke: the orchestrator, which is deterministic code with no LLM, is the only service that hands tasks to the six specialists over A2A, and every agent reaches data only through MCP servers. Five of the seven agents call a Claude model; the orchestrator and hygiene call none. Every agent follows the same contract: A2A v1.0 over JSON-RPC with signed cards and mutual TLS, `contextId` equal to `run_id`, references instead of data, and schema-validated output. This page lists the agents, states the shared conventions once, and explains the template every agent spec follows.
+PSI's agent layer is seven Cloud Run services arranged as a hub and spoke: the orchestrator, which is deterministic code with no LLM, is the only service that hands tasks to the six specialists over A2A, and every agent reaches data only through MCP servers, apart from two bounded exceptions that touch no mention, label or report data: the classifier's batch staging dataset and the orchestrator's own control tables ([Architecture](../03-architecture.md#structural-rules)). Five of the seven agents call a Claude model; the orchestrator and hygiene call none. Every agent follows the same contract: A2A v1.0 over JSON-RPC with signed cards and mutual TLS, `contextId` equal to `run_id`, references instead of data, and schema-validated output. This page lists the agents, states the shared conventions once, and explains the template every agent spec follows.
 
 ## Contents
 
@@ -83,7 +83,7 @@ Every agent spec assumes these rules and repeats only where an agent departs fro
 | Version | A2A v1.0. v1.0.0 shipped on 12 March 2026 and 1.0.1 is the current stable release ([PPC Land][ppc]). Every card pins `protocolVersion: "1.0"`, and every client sends the `A2A-Version` header. An upgrade goes through staging first ([R-25](../risk-register.md#operations)). |
 | Binding | JSON-RPC 2.0 only. Each card names one interface at `https://<service-name>.internal/a2a`. |
 | Discovery | Each agent serves its card at `/.well-known/agent-card.json` ([AAIF][aaif]). |
-| Trust | Cards are signed and every connection uses mutual TLS; A2A v1.0 added both, and PSI requires both. The orchestrator calls only agents whose signed card matches its registry of approved cards ([Orchestrator](orchestrator.md#card-registry)). Callers also need the Cloud Run invoker grant on the target service. |
+| Trust | Cards are signed and every connection uses mutual TLS; A2A v1.0 added signed cards, mutual TLS support dates from an earlier release, and PSI requires both. The orchestrator calls only agents whose signed card matches its registry of approved cards ([Orchestrator](orchestrator.md#card-registry)). Callers also need the Cloud Run invoker grant on the target service. |
 | Message shape | A message carries one structured data part, `{"skill": "<skill id>", "input": {...}}`; `input` must validate against the skill's input schema in the agent's spec. An agent refuses a message that names a skill not on its card or whose input fails the schema. |
 | Message ids | The orchestrator sets each message id to `<run_id>/<skill>/<dispatch sequence>/<attempt>`. An agent that receives a message id it has already accepted returns the existing task instead of starting a second one. |
 
@@ -121,7 +121,7 @@ Model versions are pinned, never aliases. No agent and no retry switches to anot
 | Grants | Each agent's service account holds only the tools in its column of the [MCP access matrix](../03-architecture.md#mcp-access-matrix); each write tool has exactly one owning agent. |
 | Authors | Results carry `author_hash` only, and no tool accepts `author_hash` as an argument ([ADR 0009](../adr/0009-aggregate-only-reporting.md)). |
 | Numbers | Every figure comes from `run_metric(name, params)` over a named, versioned metric; no tool takes SQL ([ADR 0005](../adr/0005-rag-never-counts.md)). |
-| Credentials | Agents hold none. The Meltwater token lives in Secret Manager and only `meltwater-relay` reads it. |
+| Credentials | Agents hold none. The Meltwater token lives in Secret Manager and only `meltwater-relay` and the `collect-meltwater` job read it. |
 
 Tool parameters, results and errors are in [MCP tools](../05-mcp-tools.md).
 

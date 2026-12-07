@@ -90,7 +90,7 @@ Aspects are known only after labelling, so each stratum fills in two stages.
 
 | Quota (per stratum) | Held-out (125) | Pool (250) |
 | --- | --- | --- |
-| Items naming each of the watch's aspects (`price`, `quota`, `eligibility`, `pump_process`, `foreigners`, `fiscal_savings`) | At least 15 per aspect | At least 25 per aspect |
+| Items naming each of the watch's aspects (`price`, `allowance`, `eligibility`, `access`, `leakage`, `fiscal_savings`) | At least 15 per aspect | At least 25 per aspect |
 | Items naming no aspect | At least 20 | No quota |
 | Items adjudicated sarcastic | At least 15 | No quota |
 | Items with a stance other than `none`, per target (`stance_policy`, `stance_govt`) | Checked before each gate: at least 30 across the gate languages, or topped up | No quota |
@@ -313,7 +313,7 @@ Every change that can move a label, a retrieved result or a drafted figure goes 
 | Metric library version | Fixture tests with hand-computed values ([System design](02-system-design.md#named-metrics)), plus the replay number check | | | |
 | Pool additions (weekly labels) | Not a trigger: they are adjudicated human labels; their effect shows in the weekly drift check, and every gate run pins the pool as of its start | | | |
 
-The classifier bundle is versioned once for all watches, with a section per watch (aspects, policy summary, watch memory), so one `prompt_version` covers every watch and every gate run labels each held-out item with its own watch's section.
+The classifier bundle is versioned per watch (`clf-<watch_id>-<n>`): each bundle carries the shared prompt and label definitions plus that watch's aspects, policy summary and watch memory. A gate run labels each watch's held-out items with that watch's bundle, and a change to the shared text releases a new bundle for every watch, each through the gate ([Classifier](agents/classifier.md#bundles-and-versions)).
 
 **Watch memory.** A standing correction reaches the report crew at the next run of that watch without a gate, because the critic checks every draft and the editor approves every report. It reaches the classifier only inside a new `prompt_version` that has passed the gate, because no one checks labels one by one ([System design](02-system-design.md#8-feedback)).
 
@@ -363,13 +363,13 @@ Every gate record has the same shape. Values below are placeholders, not results
 }
 ```
 
-A copy of each passing record's summary (version pair, verdicts, `gate_langs`, `drift_reference`, signers) is written to the prod table `ops.release_gates`, which the orchestrator reads when it pins a snapshot. Nothing else crosses from staging to prod.
+A copy of each passing record's summary (version pair, verdicts, `gate_langs`, `drift_reference`, signers) is written to the prod table `ops.release_gates`, which `freeze_snapshot` reads when it pins a snapshot. Nothing else crosses from staging to prod.
 
 ### Canary, promotion and back-labelling
 
 A classifier version that passes the gate still runs on real traffic before any figure depends on it.
 
-1. **Canary.** The candidate deploys to prod as a new Cloud Run revision that receives 10% of traffic. Its labels are shadow rows (`is_shadow` = TRUE) that no metric reads. Shadow labelling is in addition to the current version's, never instead of it, so every mention keeps a current-version label. The canary may start while the gate is still running, but promotion needs both.
+1. **Canary.** The candidate is recorded in prod's release record, and every daily labelling job also labels a seeded 10% of its requests with it (any new code ships first as an ordinary Cloud Run release). Its labels are shadow rows (`is_shadow` = TRUE) that no metric reads. Shadow labelling is in addition to the current version's, never instead of it, so every mention keeps a current-version label. The canary may start while the gate is still running, but promotion needs both.
 2. **Canary review.** After at least seven daily cycles, the platform engineer compares the shadow rows with the current version's labels on the same mentions: schema-failure rate, per-stratum sentiment alpha between the two versions, label-distribution differences, and tokens per request against the planning figures. Any unexplained difference is written into the gate record, and the signers may block promotion on it.
 3. **Promote.** The version becomes the labelling version for new mentions. The previous version keeps labelling new mentions as well until step 4 completes, so no report day finds a gap.
 4. **Back-label.** In the following daily batches, the new version labels every retained mention of the open period and the trailing 28 days that has no non-shadow row of its own, including mentions it labelled as shadow rows during the canary. Back-labelling is scheduled so it completes before a report day.
@@ -379,7 +379,7 @@ A rollback follows the [Model rollback runbook](runbooks/model-rollback.md): the
 
 ## Phase 1 model bake-off
 
-In Phase 1 the bake-off decides which model does each job, by the rule in the [System design](02-system-design.md#bake-off-outcome-rule): a candidate must qualify on every target for its job, the cheapest qualifier wins, the critic must be a different model from the writer, and a candidate not offered in asia-southeast1 qualifies only with the client's written sign-off for the global endpoint. This section sets out how each job is scored.
+In Phase 1 the bake-off decides which model does each job, by the rule in the [System design](02-system-design.md#bake-off-outcome-rule): a candidate must qualify on every target for its job, the cheapest qualifier wins, the critic must be a different model from the writer, and a candidate not offered in asia-southeast1 qualifies only with the client's written sign-off for the global endpoint, and never for labelling, because batch jobs cannot use it. This section sets out how each job is scored.
 
 ### Candidates and fairness
 
@@ -441,14 +441,14 @@ The gate proves a version on a fixed test; monitoring checks that it stays good 
 
 ### Weekly drift check
 
-Each Monday, 100 mentions are drawn at random from the previous week's retained, classified mentions of each watch, in its gate languages, excluding the client's own posts. The draw is seeded from the watch and the week, so it can be repeated.
+The check is run by the `drift-check` job, plain code with no model ([Architecture](03-architecture.md#cloud-run-jobs)). Each Monday it draws 100 mentions at random from the previous week's retained, classified mentions of each watch, in its gate languages, excluding the client's own posts, into the labelling queue. The draw is seeded from the watch and the week, so it can be repeated.
 
 | Step | Rule |
 | --- | --- |
 | Label | Each item goes to one annotator who reads its language, labelling every field blind to the model's labels, due by Thursday. |
-| Score | The drift score is the interval sentiment alpha between that annotator's labels and the current version's labels on the 100 items. Disagreement is also broken down by stratum, aspect, sarcasm and platform. |
+| Score | Once the 100 labels are in, the job computes the drift score: the interval sentiment alpha between that annotator's labels and the current version's labels on the 100 items. Disagreement is also broken down by stratum, aspect, sarcasm and platform. |
 | Reference | The version's pooled `drift_reference` from its gate record: its sentiment alpha against a single annotator on the held-out set. This is the "gate score" for the drift check: one person against the model, on both sides, so labeller noise does not raise false holds. |
-| Hold | If the drift score is more than 0.05 below the reference, `ops.watches.drift_hold` is set, `drift.hold` is written to the audit log, the editor is told at once, and the watch's next report run does not open. Collection and labelling continue ([FR-10](01-prd.md#fr-10-check-labelling-drift-every-week)). |
+| Hold | If the drift score is more than 0.05 below the reference, the job sets `ops.watches.drift_hold`, `drift.hold` is written to the audit log, the editor is told at once, and the watch's next report run does not open. Collection and labelling continue ([FR-10](01-prd.md#fr-10-check-labelling-drift-every-week)). |
 | Late labels | If the 100 labels are not complete when the next run opens, the run proceeds, the editor is told, and the miss is logged. |
 
 ```mermaid
@@ -469,7 +469,7 @@ Notice that there is no path from a hold back to reporting except through the re
 1. **Diagnose.** A second annotator labels the same 100 items and the senior adjudicator adjudicates them. The platform engineer compares the version with the adjudicated labels, by stratum, aspect, sarcasm and platform, to find whether the cause is new slang, a topic shift, a policy change or labeller error.
 2. **Fix.** A new prompt bundle (glossary, definitions, watch memory) or model is built from the diagnosis. If the diagnosis finds labeller error and no fault in the version, the fix is the current version itself, re-run through the gate on the active held-out version.
 3. **Gate.** The fix passes the full release gate in staging (`trigger` = `drift_fix`), and its sentiment alpha on the 100 adjudicated drift items is no more than 0.05 below its own `drift_reference`. These 100 items stand in for the canary, so a fixed version can be promoted straight after signing.
-4. **Clear.** After promotion and back-labelling, the platform engineer clears `drift_hold`, citing the `gate_run_id`; `drift.lift` is written to the audit log. The editor may then ask for a held period's report, which opens one run for that period, labelled by the fixed version ([System design](02-system-design.md#watch-lifecycle)).
+4. **Clear.** After promotion and back-labelling, the platform engineer clears `drift_hold` from the editor console, citing the `gate_run_id`; `drift.lift` is written to the audit log. The editor may then ask for a held period's report, which opens one run for that period, labelled by the fixed version ([System design](02-system-design.md#watch-lifecycle)).
 
 After the hold closes, the 100 adjudicated drift items join the few-shot pool. They never join the held-out set.
 
@@ -544,8 +544,8 @@ Evaluation data lives in staging, except what labelling and monitoring need in p
 | Gate-run outputs (per-item labels, metrics, bootstrap summaries) | staging BigQuery dataset `psi_eval` | Scoring job | Per-item held-out outputs: gate job and senior adjudicator only |
 | Gate records | `psi-staging-docs/eval/gate-records/<gate_run_id>.json`, write-once; summary in prod `ops.release_gates` | Scoring job; signers | Passes and failures both kept |
 | Shadow labels | prod `psi.classifications` with `is_shadow` = TRUE | `classifier` | Read by the canary review only |
-| Drift samples and labels | prod `gold.drift_samples` | Labelling queue | Joined to the pool after the hold closes; never held-out |
-| Drift holds and lifts | prod `ops.watches.drift_hold`; `ops.audit_log` (`drift.hold`, `drift.lift`) | Orchestrator; platform engineer | |
+| Drift samples and labels | prod `gold.drift_samples` | `drift-check` job (draws); labelling queue (labels) | Joined to the pool after the hold closes; never held-out |
+| Drift holds and lifts | prod `ops.watches.drift_hold`; `ops.audit_log` (`drift.hold`, `drift.lift`) | `drift-check` job (holds); platform engineer through the editor console (lifts) | The orchestrator reads the flag and opens no run |
 | Send-backs and edit classes | prod `reports.report_versions` | `editor-console` | Gate 2 evidence |
 | Weekly alarms and trends | Cloud Monitoring dashboards and alerts | Monitoring jobs | [SLOs and observability](12-slos-and-observability.md) |
 
@@ -561,7 +561,7 @@ Gold items outlive the mentions they came from, so their retention is a named it
 - [RAG and context](06-rag-and-context.md): retrieval pipeline and few-shot packets
 - [Annotation guidelines](08-annotation-guidelines.md): label definitions and aspect cue words
 - [Token economics](09-token-economics.md): human agreement evidence and planning costs
-- [Deployment strategy](10-deployment-strategy.md): traffic splitting and promotion
+- [Deployment strategy](10-deployment-strategy.md): rollout, promotion and rollback
 - [Security and threat model](11-security-and-threat-model.md)
 - [SLOs and observability](12-slos-and-observability.md): dashboards and alerts
 - Agents: [classifier](agents/classifier.md), [analyst](agents/analyst.md), [writer](agents/writer.md), [critic](agents/critic.md), [watch builder](agents/watch-builder.md)

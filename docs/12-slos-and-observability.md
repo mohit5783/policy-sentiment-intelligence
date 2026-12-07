@@ -107,7 +107,7 @@ Alerts go to the person who can act. The platform engineer is on call for report
 | Checkpoint at risk | The run has not reached `editor_review` by 09:30 MYT | Editor, platform engineer | [Report day](runbooks/report-day.md) |
 | Checkpoint missed | 10:00 MYT passes without a checked draft | Editor, platform engineer, development lead | [Report day](runbooks/report-day.md) |
 | Batch job late or failed | Sunday's labelling job not finished by 07:00 MYT Monday, or any job fails | Platform engineer | [Batch job failure](runbooks/batch-job-failure.md) |
-| Source missing | A Meltwater or platform source-day has not landed by the 04:00 MYT cut, or falls below a quarter of its trailing 28-day median | Platform engineer; editor if a Meltwater day is missing | [Meltwater outage](runbooks/meltwater-outage.md) |
+| Source missing | A Meltwater or platform source-day has not landed by the 04:00 MYT cut, or falls below a quarter of its trailing 28-day median | Platform engineer; the editor at the report-day freeze if a Meltwater day is still missing | [Meltwater outage](runbooks/meltwater-outage.md) |
 | Drift check breach | Agreement more than 0.05 below the gate score | Platform engineer, editor | [Model rollback](runbooks/model-rollback.md) |
 | Invalid output spike | First-attempt invalid rate above twice its trailing 28-day median | Platform engineer | [Model rollback](runbooks/model-rollback.md) |
 | Upstream defect | Any critic check finds a figure or quote that does not match the findings pack | Platform engineer, at once | [Report day](runbooks/report-day.md) |

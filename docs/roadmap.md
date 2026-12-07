@@ -93,7 +93,7 @@ Both conditions sit here for a reason. Phase 1 processes real public mentions in
 
 | Area | Deliverable |
 | --- | --- |
-| Watch | `fuel_subsidy` configured by hand: keywords in four languages, six aspects (`price`, `quota`, `eligibility`, `pump_process`, `foreigners`, `fiscal_savings`), weekly cadence, `weekly_briefing_v1` template. The editor approves it. The watch builder arrives in Phase 2. |
+| Watch | `fuel_subsidy` configured by hand: keywords in four languages, six aspects (`price`, `allowance`, `eligibility`, `access`, `leakage`, `fiscal_savings`), weekly cadence, `weekly_briefing_v1` template. The editor approves it. The watch builder arrives in Phase 2. |
 | Collectors | Plain code: Meltwater export daily, owned accounts every 6 hours, YouTube public daily, X daily, policy facts on change. Each raw payload lands unchanged in the raw bucket, then the normaliser maps it to the mention schema and drops duplicates by platform post id and URL. |
 | Stores | Raw bucket, warehouse (BigQuery), vector store (Cloud SQL for PostgreSQL with pgvector), policy KB with the programme's official texts and dated event timeline, and report store. All in asia-southeast1, all in Terraform. |
 | Agents, in one process | Orchestrator run steps, hygiene, classifier, analyst and writer. Each exposes its final A2A skill, for example the classifier's `classify_batch`. The critic and the watch builder arrive in Phase 2. |
@@ -127,12 +127,12 @@ Every acceptance target must be met, and counsel must sign off. The targets are 
 **Roles.**
 - Development lead: builds the one-process system and runs the bake-off.
 - Platform engineer: stores, Terraform, batch jobs, the embedding job.
-- Two part-time annotators and a senior adjudicator: the gold set and the 200 retrieval queries.
+- Two part-time annotators, contracted Chinese and Tamil annotators (two per language) and a senior adjudicator: the gold set and the 200 retrieval queries.
 - Editor: approves the watch config, hand-checks every report.
 - Counsel: completes the review and signs off.
 - The client: its media team tags owned posts; it receives no live report until Gate 1 passes.
 
-**Key risks.** The classifier may fall short of the human ceiling in one language, or miss the sarcasm recall target, and need prompt, glossary or model changes. Annotating 1,500 items plus 200 queries inside about 6 weeks is tight. The bake-off may favour a model not offered in asia-southeast1, which then needs the client's written sign-off for the global endpoint. Counsel's review can hold Gate 1 even when every target is met. The measured pre-filter share may differ from 20%, which moves the cost figures. See the [risk register](risk-register.md).
+**Key risks.** The classifier may fall short of the human ceiling in one language, or miss the sarcasm recall target, and need prompt, glossary or model changes. Annotating 1,500 items plus 200 queries inside about 6 weeks is tight. The bake-off may favour a model not offered in asia-southeast1, which then needs the client's written sign-off for the global endpoint, or, for labelling, which runs in batch and cannot use it, a different in-region model. Counsel's review can hold Gate 1 even when every target is met. The measured pre-filter share may differ from 20%, which moves the cost figures. See the [risk register](risk-register.md).
 
 ## Phase 2: Full system
 
@@ -150,7 +150,7 @@ Every acceptance target must be met, and counsel must sign off. The targets are 
 | Watch builder | Claude Opus 5.5. Turns a new policy into a draft watch: keywords in four languages, aspects, Meltwater Boolean query. The editor approves; only admins change watches. |
 | Watches | `fuel_subsidy` plus two further watches the client chooses, each drafted by the watch builder. Weekly cadence: report day is Monday, the run opens at 07:00 MYT, and the checked draft reaches the editor by 10:00 MYT. |
 | Platform | Separate dev, staging and prod projects in Terraform. Cloud Build to Artifact Registry to Cloud Run; collectors and the embedding job as Cloud Run jobs. Internal ingress only, Cloud SQL on a private IP, VPC Service Controls around BigQuery, Cloud Storage and Vertex AI. The Meltwater token held in Secret Manager. Editor console behind Identity-Aware Proxy and SSO, with editor, analyst and admin roles. |
-| Releases | A new classifier version takes 10% of traffic through Cloud Run traffic splitting, and 100% only after passing the gold-set gate. |
+| Releases | A new classifier version first labels a seeded 10% of requests as shadow rows, and becomes the labelling version only after passing the gold-set gate. |
 | Operations | Cloud Logging and Monitoring with every log line, tool call and model call tagged with `run_id`. Weekly drift check on 100 random labels; a score more than 0.05 below the gate pauses that watch's report. Editor edits and send-backs logged per watch. The four [runbooks](runbooks/report-day.md) walked through once before the first live watch. |
 
 **Exit gate (Gate 2)**

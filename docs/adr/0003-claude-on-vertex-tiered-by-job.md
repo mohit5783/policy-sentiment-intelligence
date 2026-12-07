@@ -20,7 +20,7 @@ PSI's model work splits into jobs with very different shapes.
 
 Labelling is volume-bound, so price per token dominates. The report crew is volume-independent, so quality dominates. A single model cannot be both the cheapest and the strongest.
 
-Hosting adds two constraints: model calls stay inside the Google Cloud contract and perimeter chosen in [ADR 0002](0002-google-cloud-asia-southeast1-via-mygovcloud.md), and each model must be offered in asia-southeast1 unless the client signs off the global endpoint in writing.
+Hosting adds two constraints: model calls stay inside the Google Cloud contract and perimeter chosen in [ADR 0002](0002-google-cloud-asia-southeast1-via-mygovcloud.md), and each model must be offered in asia-southeast1 unless the client signs off the global endpoint in writing, which is possible for online calls only: Vertex AI batch jobs do not support the global endpoint.
 
 ## Decision
 
@@ -40,9 +40,9 @@ Rules that go with the decision:
 1. **Vertex AI only.** Every model call goes through Vertex AI under Google Cloud's enterprise terms, inside the VPC Service Controls perimeter. Batch jobs read from and write to BigQuery; a project runs 4 concurrent batch requests by default.
 2. **The critic is a different model from the writer.** A second model does not share the writer's exact blind spots. Its checks are grounded in tools: numbers against the snapshot, quotes by `mention_id`, claims against the policy KB.
 3. **Fixed classifier settings.** Output is schema-validated JSON with short codes, at low reasoning effort. Model, prompt and settings are fixed per version, and `model_version` and `prompt_version` are stored on every row.
-4. **Region per model.** Availability in asia-southeast1 is confirmed per model at go-live. A model not offered there uses the global endpoint only with the client's written sign-off (R-11).
+4. **Region per model.** Availability in asia-southeast1 is confirmed per model at go-live. A model not offered there uses the global endpoint only with the client's written sign-off, and only for online calls; the labelling model must be offered in the region (R-11).
 5. **Gemini is the evaluated fallback.** Gemini models on Vertex AI are scored on the same gold set. The Phase 1 bake-off scores Claude and Gemini per job on the held-out set, and the winner per job is written into the [system design](../02-system-design.md).
-6. **A model change is a configuration change.** It must pass the release gate; a new classifier version takes 10% of traffic first and 100% only after the gate.
+6. **A model change is a configuration change.** It must pass the release gate; a new classifier version first labels a seeded 10% of requests as shadow rows, and takes over only after the gate.
 
 ## Alternatives considered
 
@@ -85,7 +85,7 @@ Positive:
 Negative:
 
 - Three models, plus the Gemini fallback, each need prompts, versions and evaluation runs.
-- Every model must be offered in asia-southeast1, or the client must sign off the global endpoint (R-11), and regional endpoints cost 10% more than global.
+- Every model must be offered in asia-southeast1, or, for online jobs only, the client must sign off the global endpoint (R-11), and regional endpoints cost 10% more than global.
 - The analyst's Opus tool loop is most of the report-crew cost: US$2.42 of US$3.89 a run.
 - Labelling depends on Vertex AI batch quota and its 24-hour window (R-23).
 

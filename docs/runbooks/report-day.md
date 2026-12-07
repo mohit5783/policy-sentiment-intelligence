@@ -20,8 +20,8 @@ Use this runbook on every report day: Monday for weekly watches, and the first w
 | 00:30 | Collectors pull the previous day's data for every active watch | Automatic |
 | By 04:00 | The daily cut closes, when every source has landed or at 04:00 at the latest; hygiene, embedding and the labelling batch follow | Automatic |
 | 07:00 | `report-day` starts; the orchestrator's `due_watches` step finds the watches due today; each run opens and its snapshot is frozen | Automatic; platform engineer watches |
-| 07:00 to 08:00 | Completeness check; final-day catch-up labelling; period-wide hygiene pass; snapshot sealed | Automatic |
-| 08:00 | Catch-up stops; anything still unlabelled is excluded and stated in the coverage box | Automatic |
+| 07:00 to 08:00 | Completeness check; final-day catch-up labelling | Automatic |
+| 08:00 | Catch-up stops; anything still unlabelled is excluded and stated in the coverage box; the period-wide hygiene pass runs and the snapshot is sealed | Automatic |
 | 08:00 to 10:00 | Analyst builds the findings pack; writer drafts; critic checks; at most two rounds of fixes | Automatic |
 | 09:30 | If the run is not with the editor, the editor and platform engineer are warned | Platform engineer acts |
 | 10:00 | Checked draft with the editor | Editor |
@@ -31,13 +31,13 @@ Use this runbook on every report day: Monday for weekly watches, and the first w
 
 The platform engineer checks the daily-cycle dashboard ([Dashboards](../12-slos-and-observability.md#dashboards)):
 
-1. Every source for every due watch landed for each day of the period. A Meltwater day missing at the cut has already notified the editor; follow [Meltwater outage](meltwater-outage.md) if it is still missing.
+1. Every source for every due watch landed for each day of the period. For a Meltwater day missing at the cut, follow [Meltwater outage](meltwater-outage.md); if it is still missing at the freeze, the editor is told at once.
 2. The previous day's labelling batch is running or finished. If it failed or is stuck, follow [Batch job failure](batch-job-failure.md); report day still proceeds, because catch-up labels the remainder until 08:00.
 3. No due watch is on drift hold. A watch on hold opens no run today; the editor has already been told ([Model rollback](model-rollback.md)).
 
-## 07:00 to 08:00: freeze, catch-up, seal
+## 07:00 to the seal: freeze, catch-up, seal
 
-**Normal:** each due watch shows a run moving from `opened` through freeze, catch-up and seal on the report-day dashboard.
+**Normal:** each due watch shows a run moving from `opened` through freeze and catch-up, then, after 08:00 MYT, the period-wide hygiene pass and the seal, on the report-day dashboard.
 
 | If you see | Do this |
 | --- | --- |

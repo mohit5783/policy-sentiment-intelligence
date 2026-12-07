@@ -52,7 +52,7 @@ Negative:
 
 - Bot detection works without identities beyond hashes. Hygiene sees posting rate, account age and near-identical text across hashes, but cannot check an account's history elsewhere, so campaigns run from aged accounts posting varied text can pass (R-04). Reports state the share removed as bots and never name a source.
 - A verbatim quote of a public post can be searched back to its author on the platform. The critic removes identifying content, and the approved report goes only to named recipients through a sign-in link that expires after 30 days, with every view logged; the residual risk is accepted and stays under review (R-13).
-- Two paths sit outside every agent: anyone holding the salt could hash a known handle and search for it, and the raw bucket holds full payloads apart from author identifiers and in-text handles. Both are closed by access, not by design, so salt reads and raw bucket reads are watched.
+- Two paths sit outside every agent: anyone holding the salt could hash a known account's platform user id and search for it, and the raw bucket holds full payloads apart from author identifiers and in-text handles. Both are closed by access, not by design, so salt reads and raw bucket reads are watched.
 - Changing the salt would break the continuity of hashes that hygiene relies on, so it is a planned migration, not a routine rotation.
 - Engineers debugging a bad label cannot look up the account; they work from `mention_id` and text.
 

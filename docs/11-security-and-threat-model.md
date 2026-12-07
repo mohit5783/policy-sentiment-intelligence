@@ -83,7 +83,7 @@ Organised by STRIDE: spoofing, tampering, repudiation, information disclosure, d
 | Tampering | A comment changes its own label or the report | Prompt-injection controls ([below](#prompt-injection)); code checks decide every hard fail | [R-20](risk-register.md) |
 | Tampering | A bot campaign moves the reported sentiment | Hygiene scores and sets aside likely bots and copy-paste waves; reports state the share removed; weights reduce suspected bots ([Hygiene](agents/hygiene.md)) | [R-04](risk-register.md) |
 | Tampering | A figure in a report drifts from the data | The writer inserts figures by `figure_id`; the critic recomputes every figure from the snapshot | [R-19](risk-register.md) |
-| Tampering | Stored data is altered after the fact | Append-only tables; write-once raw bucket; every write through an owned MCP tool | R-14 |
+| Tampering | Stored data is altered after the fact | Append-only tables; write-once raw bucket; every write through an owned MCP tool | R-21 |
 | Repudiation | No one can say who changed a watch or approved a report | Every approval, watch change and report version is recorded with the person and time; every tool and model call is logged | None |
 | Information disclosure | Staff or the system identify a member of the public | No handle stored; no tool returns or accepts identities; spread rule of two per account; critic identifiability checks ([Privacy](#privacy-and-aggregate-only-reporting)) | [R-09](risk-register.md), [R-13](risk-register.md) |
 | Information disclosure | A report leaks beyond its recipients | Delivered as a PDF through a sign-in link to named recipients that expires after 30 days; every view and download logged; no email attachments | None |

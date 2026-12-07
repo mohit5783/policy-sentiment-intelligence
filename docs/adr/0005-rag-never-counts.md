@@ -24,7 +24,7 @@ Five facts rule out letting a model count.
 2. **Provenance.** Each figure in the findings pack carries its metric name, metric version, parameters and `snapshot_id`. A figure without them fails schema validation.
 3. **No other path makes a number.** No tool runs raw SQL. Agents never compute figures in a prompt, from retrieved items or in generated code. "Seven of the ten retrieved comments were negative" is never a figure in a report.
 4. **What runs without RAG.** Numbers (SQL over BigQuery). Labelling (each batch of 50 mentions goes straight into the prompt). Policy text, while the watch's policy corpus is under 50,000 tokens: it goes in whole.
-5. **What uses RAG.** Three jobs only: (1) classifier few-shot, the 30 nearest gold-set examples per batch; (2) analyst evidence, for example the comments behind a fall in `quota` sentiment that a metric has already shown; (3) writer and critic grounding, meaning policy facts and the previous report.
+5. **What uses RAG.** Three jobs only: (1) classifier few-shot, the 30 nearest gold-set examples per batch; (2) analyst evidence, for example the comments behind a fall in `allowance` sentiment that a metric has already shown; (3) writer and critic grounding, meaning policy facts and the previous report.
 6. **Checks.** The critic recomputes every figure with the same metric and parameters, and finds every quote by `mention_id`. In Phase 1, before the critic exists, the same checks run by hand.
 
 ```mermaid

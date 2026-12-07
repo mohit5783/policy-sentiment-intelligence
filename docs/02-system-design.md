@@ -146,7 +146,7 @@ The classifier labels each retained mention for sentiment, aspects, stance, emot
 
 The classifier runs at low reasoning effort with model, prompt and settings fixed per version, so a repeat gives the same labels in practice. Low-confidence items join the annotation queue that supplies about 100 new gold-set labels a week, together with editor corrections.
 
-A candidate classifier version receives 10% of requests through Cloud Run traffic splitting. Its rows carry its own `model_version` and are shadow labels: metrics read only the current version until the candidate passes the release gate and becomes current ([Model rollback runbook](runbooks/model-rollback.md)).
+A candidate classifier version, recorded in the release record, labels a seeded 10% of each daily job's requests in addition to the current version. Its rows carry its own `model_version` and are shadow labels: metrics read only the current version until the candidate passes the release gate and becomes current ([Model rollback runbook](runbooks/model-rollback.md)).
 
 ### Idempotency
 
@@ -191,7 +191,7 @@ Notice that the snapshot is sealed before any LLM reads it, and that both the cr
 
 ### Step deadlines
 
-The workflow holds three checkpoints. They exist to warn early, never to skip a check ([FR-11](01-prd.md#fr-11-run-reports-on-each-watchs-cadence)).
+The workflow holds four checkpoints. They exist to warn early, never to skip a check ([FR-11](01-prd.md#fr-11-run-reports-on-each-watchs-cadence)).
 
 | Time (MYT) | Checkpoint | If missed |
 | --- | --- | --- |
@@ -268,7 +268,7 @@ The critic (Sonnet 5.5) checks each draft and returns pass or a list of fixes. C
 | Headlines state the dominant sentiment | Code checks count and em dashes; the LLM checks each headline against the dominant sentiment from `sentiment_label_share`. | Code and LLM |
 | Coverage and limits box complete | Every required item present, including the voting-intention statement. | Code |
 
-The writer gets at most two rounds of fixes, so a run has at most three drafts and three critic rounds. On a third failure the draft goes to the editor marked as failed, with the critic's notes and every failing number highlighted. Before it goes, any quote the critic found identifying is removed in code and the removal noted, so an identifying quote never reaches the editor's screen.
+The writer gets at most two rounds of fixes, so a run has at most three drafts and three critic rounds. On a third failure the draft goes to the editor marked as failed, with the critic's notes and every failing number highlighted. A failure the writer cannot fix, such as a findings-pack value that does not recompute from the snapshot, goes to the editor at once in the same way and alerts the platform engineer. Before it goes, any quote the critic found identifying is removed in code and the removal noted, so an identifying quote never reaches the editor's screen.
 
 ### 7. Editor and release
 
@@ -330,7 +330,7 @@ Every report shows the unweighted figure beside the weighted one.
 | `period_change` | Metric name and parameters | Current value, previous value, difference; flag: comparable, not comparable, or no previous period | Runs the same metric on the previous approved run's snapshot. Not comparable for an aspect whose keywords or definition changed in the period; "no previous period" for a watch's first report. A classifier version change is reported in the coverage box but does not block the comparison. |
 | `sentiment_series` | Granularity (day, or week for monthly runs); optional aspect | Per step: count, weighted net sentiment | The same formulas per day or week. |
 | `spike_detection` | Series (volume or net sentiment); optional aspect | Spike days with value, baseline median and score | Modified z-score against the trailing 28 days: score = 0.6745 × (x − median) ÷ MAD, where MAD is the median absolute deviation. A day is a spike when the score is above 3.5. If MAD is zero, score = (x − median) ÷ (1.2533 × mean absolute deviation). Sentiment spikes are tested only on days with 200 or more mentions. Not run when fewer than 14 days of history exist; the result says so. |
-| `theme_clusters` | Optional aspect | Cluster ids, sizes, shares, the most central mention ids for naming, and the nearest cluster in the previous period with its similarity Clusters retained mentions' embeddings (pinned embedding model version) in code with a fixed algorithm version and seed, using exact distances rather than the approximate index, so the assignment recomputes. Assignments are written to the warehouse under the run, and sizes and shares are counted in SQL. At most 40 clusters are returned for naming. |
+| `theme_clusters` | Optional aspect | Cluster ids, sizes, shares, the most central mention ids for naming, and the nearest cluster in the previous period with its similarity | Clusters retained mentions' embeddings (pinned embedding model version) in code with a fixed algorithm version and seed, using exact distances rather than the approximate index, so the assignment recomputes. Assignments are written to the warehouse under the run, and sizes and shares are counted in SQL. At most 40 clusters are returned for naming. |
 | `coverage_summary` | None | Sources and volume per platform, news as articles and chunks, language mix, set-aside share, data gaps from the completeness check, config and model versions | Assembles the coverage and limits box from the metrics above and the run record. |
 
 The bootstrap and spike settings are conventional ones: 2,000 percentile resamples is a common choice for a 95% range, and a median and MAD baseline is not dragged upward by the very spikes it is looking for, as a mean and standard deviation would be. Both settings live in the metric library, so changing them is a new metric library version, pinned like any other.
@@ -363,7 +363,7 @@ Each job uses the model below, on Vertex AI, at the list prices shown. This is t
 | Writing | Claude Opus 5.5 | Online | US$4 / US$20 | 3 × (45,000 / 8,000) |
 | Critic | Claude Sonnet 5.5 | Online | US$2 / US$10 | 3 × (35,000 / 3,000) |
 | Embeddings | multilingual-e5-large, self-hosted | Cloud Run job | None | Every retained mention |
-| Reranking | [bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3), self-hosted | Inside the `retrieval` server | None | Top 50 to top 10 per query |
+| Reranking | [bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3), self-hosted | In the `retrieval-models` service, called only by the `retrieval` server | None | Top 50 to top 10 per query |
 
 About 97% of all tokens are labelling at planning volume. Prices are list prices ([Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing)); every PSI cost figure adds the 10% premium Google Cloud charges on regional endpoints. Online calls put fixed context first for prompt caching, which the cost figures do not count. Embeddings and reranking are self-hosted because Google's data-residency page lists gemini-embedding-001's ML processing commitments only for the US and EU multi-regions ([Google Cloud data residency](https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/data-residency); [ADR 0004](adr/0004-self-hosted-embeddings-and-reranker.md)).
 
@@ -375,13 +375,13 @@ The bake-off scores Claude models and the Gemini fallback per job. For each job:
    - Labelling and cluster naming: every label target on the 500-item held-out set (sentiment alpha per language at or above the human ceiling, stance alpha, aspect macro-F1 of 0.80 or higher, sarcasm recall of 0.70 or higher).
    - Analyst and writer: on every Phase 1 snapshot replayed through the candidate, all three hard fails pass (numbers, quotes, identifiable quotes), and the editor judges each draft approvable with minor edits only.
    - Critic: on the same replayed drafts, with errors deliberately planted (a changed number, an altered quote, an identifying detail), it flags every planted error.
-2. **Respect the region.** A candidate not offered in asia-southeast1 qualifies only with the client's written sign-off for the global endpoint.
+2. **Respect the region.** A candidate not offered in asia-southeast1 qualifies only with the client's written sign-off for the global endpoint, and never for labelling: Vertex AI batch jobs do not support the global endpoint ([Vertex AI batch for Claude](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/partner-models/claude/batch)).
 3. **Choose.** Among qualifiers, the lowest planning cost per weekly run at planning volume wins. The critic must be a different model from the writer, so the two do not share blind spots.
 4. **Record.** The winner per job, its scores, `model_version` and `prompt_version` go into this section and the gate record. Any later change is a configuration change that must pass the same gate.
 
 ### When a model is unavailable
 
-- **At go-live.** Each model's availability in asia-southeast1 is confirmed. A model not offered there uses the global endpoint only with the client's written sign-off; otherwise the job uses the evaluated Gemini fallback if it passed the gate ([R-11](risk-register.md)).
+- **At go-live.** Each model's availability in asia-southeast1 is confirmed. A model not offered there uses the global endpoint only with the client's written sign-off, and only for online calls (batch labelling needs a model offered in the region); otherwise the job uses the evaluated Gemini fallback if it passed the gate ([R-11](risk-register.md)).
 - **Errors and quota during a call.** The agent retries with exponential backoff. A failed batch job follows the batch failure row in the table below.
 - **Outage through a run.** The orchestrator escalates to the editor and the platform engineer; it never swaps models on its own. The platform engineer may switch a job to a fallback that holds a current gate pass for the same prompt version, as a recorded configuration change ([Model rollback runbook](runbooks/model-rollback.md)). The coverage and limits box states the model used.
 - **Pinned versions.** Calls name exact model versions, never aliases, so a provider update cannot change labels silently.
@@ -396,13 +396,13 @@ Every failure ends in one of three outcomes: retried until it succeeds, stated a
 | Other collector failure | Cloud Run job failure; volume below a quarter of the trailing 28-day median | Same retry policy. A missed owned-account pull is covered by the next one, which re-reads the period. A failed policy-facts check leaves the KB at its last version. | Platform engineer; editor through the coverage and limits box if a gap remains at the freeze. |
 | Salt unreadable at ingest | Secret Manager read fails | The collector writes nothing (fails closed) and retries like any collector failure. | Platform engineer. |
 | Batch job failure | Job state failed | Resubmitted once as a new job containing only mentions without a current-version label. | Platform engineer. [Batch job failure runbook](runbooks/batch-job-failure.md). |
-| Batch job delay | Job not finished when the next day's job is due, or still running at 07:00 MYT on report day | On ordinary days it is left to finish, and the next day's selection skips its mentions. On report day the orchestrator cancels it and catch-up labels its unlabelled mentions through the standard API until 08:00 MYT; anything left is excluded and stated ([R-23](risk-register.md)). | Platform engineer; editor if mentions stay unlabelled. |
+| Batch job delay | Job not finished when the next day's job is due, or still running at 07:00 MYT on report day | On ordinary days it is left to finish, and the next day's selection skips its mentions. On report day the classifier's `classify_catchup` task cancels it and labels its unlabelled mentions through the standard API until 08:00 MYT; anything left is excluded and stated ([R-23](risk-register.md)). | Platform engineer; editor if mentions stay unlabelled. |
 | Vertex AI batch quota full (4 concurrent per project) | Submission refused or queued | The orchestrator holds the submission in its queue and submits when a slot frees, earliest report day first. Evaluation jobs run in staging, a separate project with its own quota. | Platform engineer if a job waits past its slot. |
 | Schema-invalid classifier output | Validation fails for a request | Retry once, then split into five requests of ten, then report-day catch-up, then flag what remains unlabelled. Never written in part. | Platform engineer; unlabelled share in the coverage and limits box. Repeated failures on instruction-like text are a prompt-injection signal ([R-20](risk-register.md)). |
 | Schema-invalid output from another agent | Validation fails on a findings pack, draft, critic result or watch draft | The agent retries the call twice; then the A2A task fails and the orchestrator retries the task once. An invalid watch draft never reaches the editor. | Platform engineer; editor if the 09:30 MYT checkpoint is at risk. |
-| Agent or MCP server unavailable; task times out | A2A task state failed, or no push notification before the step timeout | Orchestrator retries the task twice with backoff. Cloud Workflows keeps the step state, so an orchestrator restart resumes at the failed step. | Platform engineer; editor if a checkpoint is missed. |
+| Agent or MCP server unavailable; task times out | A2A task state failed, or no push notification before the step timeout | The orchestrator retries the task once, with backoff, then escalates. Cloud Workflows keeps the step state, so an orchestrator restart resumes at the failed step. | Platform engineer; editor if a checkpoint is missed. |
 | Critic fails three times | Third failing round | Draft goes to the editor marked as failed, with notes and failing numbers highlighted; identifying quotes removed in code first. The editor edits (re-checked) or sends back. | Editor; logged per watch. |
-| Drift check failure | Weekly score more than 0.05 below the gate score | Drift hold: the next report run does not open; collection and labelling continue; lifts only when a fix passes the gate ([R-18](risk-register.md)). | Editor at once; audit log entry. |
+| Drift check failure | The `drift-check` job finds the weekly score more than 0.05 below the gate score | Drift hold: the next report run does not open; collection and labelling continue; lifts only when a fix passes the gate ([R-18](risk-register.md)). | Editor at once; audit log entry. |
 | Missing days | Completeness check: a source-day without data at the freeze, including paused days | Figures computed on what landed; nothing interpolated; each gap listed by source and day in the coverage and limits box. | Editor through the draft. |
 | Re-run from snapshot | Platform engineer starts it after a failed step or a fixed fault | Reuses the same `run_id` and `snapshot_id`; never re-freezes. Steps whose outputs exist are skipped; the rest run again. Metrics give identical figures, because they are deterministic and the bootstrap is seeded. New drafts are new versions; earlier drafts are kept. An approved report is never re-run; a correction after approval is a new report version through the editor. | Platform engineer starts it; editor sees the new draft. |
 | Model unavailable | Vertex AI errors persisting past retries | See [When a model is unavailable](#when-a-model-is-unavailable). | Platform engineer and editor. |

@@ -39,7 +39,7 @@ The five rules, and where each is enforced:
 | Rule | Enforcement |
 | --- | --- |
 | Named metrics, not raw SQL | No input schema has a property that takes SQL, a table name or a column name. `run_metric` accepts only the 19 names in the [catalogue](#named-metric-catalogue); the SQL lives in the versioned metric library inside `mcp-warehouse` ([ADR 0005](adr/0005-rag-never-counts.md)). |
-| `run_id` in `_meta` on every call | The server reads `_meta.run_id` before anything else. A call without it returns `RUN_ID_REQUIRED` and is audited as `denied`. A tool that also takes `run_id` as an argument refuses a value that differs from `_meta`. |
+| `run_id` in `_meta` on every call | The server reads `_meta.run_id` before anything else. A call without it returns `RUN_ID_REQUIRED` and is audited as `denied`. A tool that also takes `run_id` as an argument refuses a value that differs from `_meta`, except `get_snapshot`, which may read another report run of the same watch, such as the previous one. |
 | `author_hash` never an argument, returned only where the data model allows | No input schema has a property whose name contains `author`, and the server refuses any string argument shaped like a hash (64 hex characters) with `FORBIDDEN_ARGUMENT`. `author_hash` appears in exactly two response shapes: the `scoring` view of `query_mentions` (hygiene only, for duplicate and cross-account rules) and the `quote` view (analyst and console only, for the two-quotes-per-author check and [FR-18](01-prd.md#fr-18-enforce-roles) quote lookups). `author_signals` appear only in the `scoring` view. |
 | No handle fields in any response | Every output schema sets `additionalProperties: false` at every level and contains none of the denied field names listed in [Contract tests](#contract-tests). The relay drops author fields from Meltwater results by field allow-list. |
 | Every call audited, ids and parameters only | One `ops.audit_log` row per call with result `ok`, `denied` or `error`; free text is logged as its SHA-256 and length ([Data model](04-data-model.md#opsaudit_log)). A call whose audit row cannot be written fails. |
@@ -83,7 +83,7 @@ A request, for illustration:
   "method": "tools/call",
   "params": {
     "name": "run_metric",
-    "arguments": {"name": "aspect_sentiment", "params": {"aspect": "quota", "platform": null, "lang": null}},
+    "arguments": {"name": "aspect_sentiment", "params": {"aspect": "allowance", "platform": null, "lang": null}},
     "_meta": {"run_id": "r-fuel_subsidy-w20270104", "a2a_task_id": "<task id>"}
   }
 }
@@ -101,7 +101,7 @@ All tool schemas use JSON Schema 2020-12, MCP's default dialect ([MCP specificat
   "$id": "https://psi.internal/schemas/mcp/common.json",
   "$defs": {
     "watch_id":       {"type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64},
-    "run_id":         {"type": "string", "pattern": "^(r-[a-z][a-z0-9_]*-[wm][0-9]{8}|d-[a-z][a-z0-9_]*-[0-9]{8}|wd-[a-z][a-z0-9_]*-[0-9]+)$"},
+    "run_id":         {"type": "string", "pattern": "^(r-[a-z][a-z0-9_]*-[wm][0-9]{8}|d-[a-z][a-z0-9_]*-[0-9]{8}|wd-[a-z][a-z0-9_]*-v[0-9]+)$"},
     "report_run_id":  {"type": "string", "pattern": "^r-[a-z][a-z0-9_]*-[wm][0-9]{8}$"},
     "snapshot_id":    {"type": "string", "pattern": "^s-[a-z][a-z0-9_]*-[wm][0-9]{8}$"},
     "report_id":      {"type": "string", "pattern": "^rep-[a-z][a-z0-9_]*-[wm][0-9]{8}$"},
@@ -169,7 +169,7 @@ Error messages are fixed text per code plus ids. A message never echoes an argum
 | --- | --- | --- |
 | `RUN_ID_REQUIRED` | `_meta.run_id` missing | No |
 | `RUN_ID_INVALID` | `run_id` malformed, or names a run that does not exist where one is required | No |
-| `RUN_ID_MISMATCH` | An argument `run_id` differs from `_meta.run_id`, or `watch` or `period` disagree with the run | No |
+| `RUN_ID_MISMATCH` | An argument `run_id` differs from `_meta.run_id` (except on `get_snapshot`, for another run of the same watch), or `watch` or `period` disagree with the run | No |
 | `PERMISSION_DENIED` | Tool, view, metric or option not granted to the caller (or to the console role) | No |
 | `INVALID_ARGUMENT` | Input fails its schema or a semantic check; `details.path` names the argument | No |
 | `FORBIDDEN_ARGUMENT` | An argument name contains `author`, or a string argument is shaped like an `author_hash` | No |
@@ -213,7 +213,7 @@ Retries happen in code, in the shared PSI MCP client that every agent and the or
 | Tool | Callers | Purpose | Side effects |
 | --- | --- | --- | --- |
 | `query_mentions(watch, period, filters)` | Hygiene, classifier, analyst, critic, console | Read mention rows in one of three views | None |
-| `run_metric(name, params)` | Orchestrator, hygiene, classifier, analyst, critic, console | Run one named metric over a sealed snapshot | None, except `theme_clusters` (below) |
+| `run_metric(name, params)` | Hygiene, classifier, analyst, critic, console | Run one named metric over a sealed snapshot | None, except `theme_clusters` (below) |
 | `get_snapshot(run_id)` | Orchestrator, hygiene, classifier, analyst, critic | Return a snapshot's pins and state | None |
 | `freeze_snapshot(run_id, watch, period)` | Orchestrator | Fix the mention set and pins at 07:00 MYT; return the completeness check | Appends a `runs` row (`frozen`) |
 | `seal_snapshot(run_id)` | Orchestrator | Fix `sealed_at`, counts and fingerprint; build daily aggregates | Appends `snapshots`, `daily_aggregates` and a `runs` row (`sealed`) |
@@ -230,8 +230,8 @@ Reads mentions for one watch and period in one of three views. Each view is a fi
 | View | Granted to | Fields | Typical use |
 | --- | --- | --- | --- |
 | `labelling` | Classifier | Text and context for building requests | Selecting the day's unlabelled retained mentions |
-| `scoring` | Hygiene | Labelling fields plus `author_hash`, `author_signals`, engagement, `is_owned` | Duplicate, bot and burst rules |
-| `quote` | Analyst, critic, console (editor and analyst roles) | Text, platform, language, media flag and snapshot status for named mentions; `author_hash` for the analyst and the console only | Checking that a quote resolves to a retained mention in the snapshot; the two-per-author check; the editor's quote lookup |
+| `scoring` | Hygiene | Labelling fields plus `source`, `author_hash`, `author_signals`, engagement, `is_owned`, the newest hygiene row of a named version, and, for a sealed snapshot, its label score | Duplicate, bot and burst rules; the period pass; hygiene replays |
+| `quote` | Analyst, critic, console (editor and analyst roles) | Text, platform, language, media flag, snapshot status, the snapshot's labels and `author_hash` for named mentions | Checking that a quote resolves to a retained mention in the snapshot; labelling retrieval candidates; the two-per-author check; the editor's quote lookup |
 
 ```json
 {
@@ -243,6 +243,7 @@ Reads mentions for one watch and period in one of three views. Each view is a fi
       "watch":  {"$ref": "common.json#/$defs/watch_id"},
       "period": {"$ref": "common.json#/$defs/period"},
       "view":   {"enum": ["labelling", "scoring", "quote"]},
+      "hygiene_version": {"type": "string", "description": "View scoring only: the hygiene version whose newest row fills latest_hygiene"},
       "snapshot_id": {"$ref": "common.json#/$defs/snapshot_id", "description": "Restrict to the snapshot's mention set. Required for view quote, which also needs the snapshot sealed."},
       "filters": {
         "type": "object", "additionalProperties": false,
@@ -279,7 +280,7 @@ Reads mentions for one watch and period in one of three views. Each view is a fi
     "$defs": {
       "labelling_row": {
         "type": "object", "additionalProperties": false,
-        "required": ["mention_id", "platform", "kind", "lang", "published_at", "parent_id", "parent_title", "chunk_index", "text", "text_sha256"],
+        "required": ["mention_id", "platform", "kind", "lang", "published_at", "parent_id", "parent_title", "chunk_index", "text", "text_sha256", "is_owned"],
         "properties": {
           "mention_id": {"$ref": "common.json#/$defs/mention_id"},
           "platform": {"$ref": "common.json#/$defs/platform"},
@@ -290,15 +291,30 @@ Reads mentions for one watch and period in one of three views. Each view is a fi
           "parent_title": {"type": ["string", "null"]},
           "chunk_index": {"type": "integer", "minimum": 0},
           "text": {"type": "string"},
-          "text_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+          "text_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "is_owned": {"type": "boolean"}
         }
       },
       "scoring_row": {
         "type": "object", "additionalProperties": false,
-        "required": ["mention_id", "platform", "kind", "lang", "published_at", "parent_id", "parent_title", "chunk_index", "text", "text_sha256", "author_hash", "author_signals", "engagement", "is_owned"],
+        "required": ["mention_id", "platform", "source", "kind", "lang", "published_at", "parent_id", "parent_title", "chunk_index", "text", "text_sha256", "author_hash", "author_signals", "engagement", "is_owned", "latest_hygiene", "sentiment_score"],
         "properties": {
           "mention_id": {"$ref": "common.json#/$defs/mention_id"},
           "platform": {"$ref": "common.json#/$defs/platform"},
+          "source": {"$ref": "common.json#/$defs/source"},
+          "latest_hygiene": {
+            "type": ["object", "null"], "additionalProperties": false,
+            "description": "Newest hygiene row of the version in hygiene_version; null when there is none, or when hygiene_version is not given",
+            "required": ["pass", "bot_score", "set_aside_reason", "flags", "burst_id"],
+            "properties": {
+              "pass": {"enum": ["daily", "catchup", "period"]},
+              "bot_score": {"type": "number", "minimum": 0, "maximum": 1},
+              "set_aside_reason": {"$ref": "common.json#/$defs/set_aside_reason"},
+              "flags": {"type": "array", "items": {"type": "string"}},
+              "burst_id": {"type": ["string", "null"]}
+            }
+          },
+          "sentiment_score": {"type": ["number", "null"], "description": "With a sealed snapshot_id: the score from the snapshot's classifier version, for hygiene replays; null otherwise or when unlabelled"},
           "kind": {"$ref": "common.json#/$defs/kind"},
           "lang": {"$ref": "common.json#/$defs/lang"},
           "published_at": {"$ref": "common.json#/$defs/myt_datetime"},
@@ -340,7 +356,21 @@ Reads mentions for one watch and period in one of three views. Each view is a fi
           "retained": {"type": "boolean", "description": "Not set aside by the hygiene row the seal selects"},
           "set_aside_reason": {"$ref": "common.json#/$defs/set_aside_reason"},
           "labelled": {"type": "boolean", "description": "Has a row from the snapshot's classifier version"},
-          "author_hash": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$", "description": "Present for the analyst and the console only"}
+          "labels": {
+            "type": ["object", "null"], "additionalProperties": false,
+            "description": "The snapshot's classifier row; null when labelled is false. Present for the analyst, the critic and the console",
+            "required": ["sentiment_label", "aspects", "stance_policy", "stance_govt", "emotion", "sarcasm"],
+            "properties": {
+              "sentiment_label": {"enum": ["negative", "neutral", "positive"]},
+              "aspects": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["aspect", "sentiment_label"],
+                          "properties": {"aspect": {"type": "string"}, "sentiment_label": {"enum": ["negative", "neutral", "positive"]}}}},
+              "stance_policy": {"enum": ["support", "oppose", "mixed", "none"]},
+              "stance_govt": {"enum": ["support", "oppose", "mixed", "none"]},
+              "emotion": {"enum": ["anger", "worry", "relief", "approval", "mockery", "none"]},
+              "sarcasm": {"type": "boolean"}
+            }
+          },
+          "author_hash": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$", "description": "Present for the analyst, the critic and the console; the critic uses it in code only"}
         }
       }
     }
@@ -713,9 +743,9 @@ Writes one hygiene pass's scores for up to 1,000 mentions.
                 "set_aside": {"type": "boolean"},
                 "set_aside_reason": {"$ref": "common.json#/$defs/set_aside_reason"},
                 "flags": {"type": "array", "uniqueItems": true,
-                          "items": {"enum": ["new_account", "high_post_rate", "near_identical_text", "odd_hour_burst", "copy_paste_wave"]}},
-                "burst_id": {"type": ["string", "null"], "pattern": "^b-[0-9A-HJKMNP-TV-Z]{26}$",
-                             "description": "Groups mentions of one coordinated burst; names no campaign and no account"}
+                          "items": {"enum": ["new_account", "high_post_rate", "low_followers", "near_identical_text", "odd_hour_burst", "copy_paste_wave"]}},
+                "burst_id": {"type": ["string", "null"], "pattern": "^b-[0-9a-f]{16}$",
+                             "description": "Groups mentions of one coordinated burst; derived from a hash so a retry gives the same id; names no campaign and no account"}
               }
             }
           }
@@ -955,12 +985,14 @@ Returns the nearest few-shot examples for one classifier request. The query is t
           "example_text": {"type": "string"},
           "label": {
             "type": "object", "additionalProperties": false,
-            "required": ["sentiment_label", "aspects", "stance_policy", "stance_govt", "emotion", "sarcasm"],
+            "required": ["sentiment_score", "sentiment_label", "aspects", "stance_policy", "stance_govt", "emotion", "sarcasm"],
             "properties": {
+              "sentiment_score": {"type": "number", "minimum": -1, "maximum": 1, "description": "The adjudicated anchor, or the mean of two anchors with the same label"},
               "sentiment_label": {"$ref": "common.json#/$defs/sentiment_label"},
               "aspects": {"type": "array", "items": {"type": "object", "additionalProperties": false,
-                          "required": ["aspect", "sentiment_label"],
+                          "required": ["aspect", "sentiment_score", "sentiment_label"],
                           "properties": {"aspect": {"$ref": "common.json#/$defs/aspect"},
+                                         "sentiment_score": {"type": "number", "minimum": -1, "maximum": 1},
                                          "sentiment_label": {"$ref": "common.json#/$defs/sentiment_label"}}}},
               "stance_policy": {"$ref": "common.json#/$defs/stance"},
               "stance_govt": {"$ref": "common.json#/$defs/stance"},
@@ -991,7 +1023,7 @@ Returns the nearest few-shot examples for one classifier request. The query is t
 | Tool | Callers | Purpose | Side effects |
 | --- | --- | --- | --- |
 | `get_policy(watch)` | Watch builder, hygiene, classifier, analyst, writer, critic | Approved watch config, aspect definitions, policy summary, watch memory, and the policy text when it is small enough to go in whole | None |
-| `get_events(watch, from, to)` | Watch builder, analyst, critic | Dated policy events in a date range, as known at a given time | None |
+| `get_events(watch, from, to)` | Watch builder, analyst, writer, critic | Dated policy events in a date range, as known at a given time | None |
 
 ### `get_policy`
 
@@ -1050,6 +1082,10 @@ Aspect definitions and the one-page policy summary are part of the approved watc
         "type": "object", "additionalProperties": false, "required": ["chunk_id", "doc_id", "section_ref", "text"],
         "properties": {"chunk_id": {"type": "string"}, "doc_id": {"type": "string"},
                        "section_ref": {"type": "string"}, "text": {"type": "string"}}}},
+      "omitted_sections": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+                           "required": ["doc_id", "section_ref"],
+                           "properties": {"doc_id": {"type": "string"}, "section_ref": {"type": "string"}}},
+                           "description": "Sections left out of full_text because the corpus is over the budget; empty otherwise"},
       "watch_memory": {
         "type": "object", "additionalProperties": false, "required": ["version", "entries"],
         "properties": {
@@ -1069,7 +1105,7 @@ Aspect definitions and the one-page policy summary are part of the approved watc
 | Item | Contract |
 | --- | --- |
 | Reads | `psi.watch_configs` (approved versions only, read-only), `ops.watches` and `ops.watch_memory` (read-only), `policy` and `vectors.policy_chunks` |
-| Full text | Returned only when `include_full_text` is true and the corpus as of `as_of` is under 50,000 tokens; otherwise `full_text` is null and the caller uses `search_policy` ([RAG and context](06-rag-and-context.md)) |
+| Full text | Returned only when `include_full_text` is true; otherwise null. Under 50,000 tokens as of `as_of`, the whole corpus. At or over it, the newest documents first, in section order, up to 50,000 tokens, with every section left out listed in `omitted_sections`; callers that hold `search_policy` retrieve the rest by section instead ([RAG and context](06-rag-and-context.md)) |
 | Watch memory | Entries with `added_in_version` at or below the requested version and not retired by then; bodies hold the editor's instructions, never a quote or `author_hash` |
 | Draft watches | A watch in `draft` has `config` null until its first approval; the watch builder reads the admin's draft with `include_draft` |
 | Limits | Timeout 10 seconds |
@@ -1089,7 +1125,7 @@ Aspect definitions and the one-page policy summary are part of the approved watc
       "to": {"$ref": "common.json#/$defs/myt_date", "description": "Exclusive"},
       "as_of": {"$ref": "common.json#/$defs/instant", "description": "The snapshot's policy_kb_as_of; default now"},
       "kinds": {"type": "array", "uniqueItems": true,
-                "items": {"enum": ["announcement", "price_change", "eligibility_change", "quota_change", "rollout", "clarification", "other"]}}
+                "items": {"enum": ["announcement", "price_change", "eligibility_change", "allowance_change", "rollout", "clarification", "other"]}}
     }
   },
   "outputSchema": {
@@ -1175,7 +1211,12 @@ The style guide and templates are versioned in git with the prompts and ship ins
             "required": {"type": "boolean"},
             "purpose": {"type": "string"},
             "expected_metrics": {"type": "array", "items": {"type": "string"}},
-            "empty_statement": {"type": "string", "description": "What the section says when it has no data"}
+            "empty_statement": {"type": "string", "description": "What the section says when it has no data"},
+            "tables": {"type": "array", "description": "Tables built by code from the findings pack", "items": {
+              "type": "object", "additionalProperties": false, "required": ["table_id", "metrics", "columns"],
+              "properties": {"table_id": {"type": "string"},
+                             "metrics": {"type": "array", "items": {"type": "string"}},
+                             "columns": {"type": "array", "items": {"type": "string"}}}}}
           }}},
         "headlines": {
           "type": "object", "additionalProperties": false, "required": ["count", "rules"],
@@ -1248,7 +1289,7 @@ The headline rules include the two fixed by the PRD: each headline states the do
 
 ### `save_draft`
 
-Stores one draft as a new version. Every number and quote in a section is located by a span, so the critic can check them in code without parsing prose.
+Stores one draft as a new version. The draft holds no typed number or quote: figures, quotes and events appear only as placeholders (`{{F012}}`, `{{Q03}}`, `{{E:ev-…}}`) with matching reference lists, so the critic checks them in code without parsing prose ([Writer](agents/writer.md#draft-document-and-placeholders)).
 
 ```json
 {
@@ -1257,33 +1298,7 @@ Stores one draft as a new version. Every number and quote in a section is locate
     "type": "object", "additionalProperties": false, "required": ["run_id", "doc"],
     "properties": {
       "run_id": {"$ref": "common.json#/$defs/report_run_id"},
-      "doc": {
-        "type": "object", "additionalProperties": false,
-        "required": ["template_id", "findings_version", "prompt_version", "sections", "headlines"],
-        "properties": {
-          "template_id": {"type": "string"},
-          "findings_version": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-          "prompt_version": {"type": "string"},
-          "sections": {"type": "array", "minItems": 1, "items": {
-            "type": "object", "additionalProperties": false, "required": ["key", "text", "figure_refs", "quote_refs"],
-            "properties": {
-              "key": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
-              "text": {"type": "string", "maxLength": 20000},
-              "figure_refs": {"type": "array", "items": {"$ref": "#/$defs/span_ref_figure"}},
-              "quote_refs": {"type": "array", "items": {"$ref": "#/$defs/span_ref_quote"}}
-            }}},
-          "headlines": {"type": "array", "minItems": 8, "maxItems": 8,
-                        "items": {"type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\u2014]*$"}}
-        }
-      }
-    },
-    "$defs": {
-      "span": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 2, "maxItems": 2,
-               "description": "[start, end) character offsets in the section text"},
-      "span_ref_figure": {"type": "object", "additionalProperties": false, "required": ["figure_id", "span"],
-                          "properties": {"figure_id": {"$ref": "common.json#/$defs/figure_id"}, "span": {"$ref": "#/$defs/span"}}},
-      "span_ref_quote": {"type": "object", "additionalProperties": false, "required": ["quote_id", "span"],
-                         "properties": {"quote_id": {"$ref": "common.json#/$defs/quote_id"}, "span": {"$ref": "#/$defs/span"}}}
+      "doc": {"$ref": "https://psi.internal/schemas/draft/1.json"}
     }
   },
   "outputSchema": {
@@ -1303,12 +1318,13 @@ Stores one draft as a new version. Every number and quote in a section is locate
 
 | Item | Contract |
 | --- | --- |
-| Server checks | `findings_version` is the run's saved pack; every required section of `template_id` appears exactly once and no other key appears; every `figure_id` and `quote_id` exists in the pack; spans lie inside their section and do not overlap; exactly eight headlines, none with an em dash (the schema pattern) |
-| Version fields | The server assigns `version_no` (next in the report), `cycle` (1 plus the editor send-backs recorded for the report) and `critic_round` (0 for the cycle's first draft, then 1 and 2). It stores `template_id`, `findings_version` and the sections in `body`, and the writer's service account in `created_by` ([Data model](04-data-model.md#reportsreports-and-reportsreport_versions)). |
+| Schema | The draft document schema in [Writer](agents/writer.md#the-draft-document); `additionalProperties: false` at every level |
+| Server checks | `doc.run_id` equals the argument and `_meta.run_id`; `doc.snapshot_id` is the run's snapshot; `findings_version` is the run's saved pack; every required section of `template_id` appears exactly once and no other key appears; every placeholder matches the placeholder grammar, and each block's `figure_refs`, `quote_refs` and `event_refs` list exactly the placeholders in its text; every `figure_id` and `quote_id` exists in the pack, and every `event_id` exists in the policy KB as of the snapshot; exactly eight headlines, none with an em dash |
+| Version fields | `cycle` and `critic_round` in the doc must equal the values the server derives: `cycle` is 1 plus the editor send-backs recorded for the report, and `critic_round` is 0 for the cycle's first draft, then 1 and 2. A mismatch is `REQUEST_INVALID`. The server assigns `version_no` (next in the report) and stores the doc's `headlines` and `body` in the columns of the same names, its `prompt_version`, `model_version` and `renderer_version`, and the writer's service account in `created_by` ([Data model](04-data-model.md#reportsreports-and-reportsreport_versions)). |
 | Round limit | A fourth writer version in one cycle is refused with `ROUND_LIMIT`: the writer gets at most two rounds of fixes, and a third failure goes to the editor ([System design](02-system-design.md#6-critic-loop)) |
 | Limits | Doc at most 512 KiB; timeout 15 seconds |
 | Specific errors | `REQUEST_INVALID` (`details.paths`); `ROUND_LIMIT`; `NOT_FOUND` (no findings pack, or unknown template) |
-| Idempotency | Keyed by `run_id` and the doc's SHA-256: a repeat returns the same `version_no` with `reused: true` |
+| Idempotency | Keyed by `run_id`, `cycle` and `critic_round`: a repeat returns the version already saved for that key with `reused: true`, and nothing is overwritten |
 
 ### `get_draft`
 
@@ -1339,19 +1355,18 @@ Stores one draft as a new version. Every number and quote in a section is locate
       "edit_class": {"enum": ["minor", "substantive", null]},
       "approved": {"type": "boolean"},
       "removed_quote_ids": {"type": "array", "items": {"$ref": "common.json#/$defs/quote_id"}},
-      "template_id": {"type": "string", "description": "full view only"},
-      "findings_version": {"type": "string", "description": "full view only"},
-      "sections": {"type": "array", "description": "full view only; same shape as save_draft sections"},
-      "headlines": {"type": "array", "items": {"type": "string"}, "description": "full view only"},
+      "doc": {"$ref": "https://psi.internal/schemas/draft/1.json", "description": "full view only"},
       "editor_notes": {"type": ["string", "null"], "description": "full view only"}
     }
   }
 }
 ```
 
-`critic_result` has the shape recorded by `save_critic_result` below. The orchestrator is granted the `meta` view only: state, versions and the critic verdict, no text. When a critic result lists `remove_quote_ids`, the `full` view returns the body with each removed quote's span replaced by a fixed removal note, so an identifying quote never reaches the editor's screen; the stored version is unchanged. Timeout 10 seconds. Specific errors: `NOT_FOUND`. Read only.
+`critic_result` has the shape recorded by `save_critic_result` below, and `removed_quote_ids` repeats its list of the same name. The orchestrator is granted the `meta` view only: state, versions and the critic verdict, no text. When a critic result lists `removed_quote_ids`, the `full` view returns the doc with each removed quote's placeholder replaced by a fixed removal note, so an identifying quote never reaches the editor's screen; the stored version is unchanged. Timeout 10 seconds. Specific errors: `NOT_FOUND`. Read only.
 
 ### `save_critic_result`
+
+Records the critic's result on the version it checked. The critic holds no write grant: it returns the result as its task artifact, and the orchestrator stores it with this call ([Critic](agents/critic.md#a2a-skills)).
 
 ```json
 {
@@ -1361,39 +1376,7 @@ Stores one draft as a new version. Every number and quote in a section is locate
     "properties": {
       "run_id": {"$ref": "common.json#/$defs/report_run_id"},
       "version_no": {"type": "integer", "minimum": 1},
-      "result": {"$ref": "#/$defs/critic_result"}
-    },
-    "$defs": {
-      "check": {"type": "object", "additionalProperties": false, "required": ["status", "failed"],
-                "properties": {"status": {"enum": ["pass", "fail", "not_run"]}, "failed": {"type": "integer", "minimum": 0}}},
-      "critic_result": {
-        "type": "object", "additionalProperties": false,
-        "required": ["outcome", "critic_round", "critic_prompt_version", "checks", "fixes", "remove_quote_ids"],
-        "properties": {
-          "outcome": {"enum": ["pass", "fail"]},
-          "critic_round": {"type": "integer", "minimum": 1, "maximum": 3},
-          "critic_prompt_version": {"type": "string"},
-          "checks": {
-            "type": "object", "additionalProperties": false,
-            "required": ["numbers", "quotes", "identifiability", "translations", "policy_claims", "headlines", "coverage_box"],
-            "properties": {
-              "numbers": {"$ref": "#/$defs/check"}, "quotes": {"$ref": "#/$defs/check"},
-              "identifiability": {"$ref": "#/$defs/check"}, "translations": {"$ref": "#/$defs/check"},
-              "policy_claims": {"$ref": "#/$defs/check"}, "headlines": {"$ref": "#/$defs/check"},
-              "coverage_box": {"$ref": "#/$defs/check"}
-            }
-          },
-          "fixes": {"type": "array", "maxItems": 100, "items": {
-            "type": "object", "additionalProperties": false, "required": ["check", "ref_kind", "ref", "note"],
-            "properties": {
-              "check": {"enum": ["numbers", "quotes", "identifiability", "translations", "policy_claims", "headlines", "coverage_box"]},
-              "ref_kind": {"enum": ["figure", "quote", "section", "headline", "event"]},
-              "ref": {"type": "string", "maxLength": 200, "description": "figure_id, quote_id with its mention_id, section key, headline number or event_id"},
-              "note": {"type": "string", "maxLength": 300}
-            }}},
-          "remove_quote_ids": {"type": "array", "items": {"$ref": "common.json#/$defs/quote_id"}, "uniqueItems": true}
-        }
-      }
+      "result": {"$ref": "https://psi.internal/schemas/critic-result/1.json"}
     }
   },
   "outputSchema": {
@@ -1408,7 +1391,16 @@ Stores one draft as a new version. Every number and quote in a section is locate
 }
 ```
 
-Notes name figures by id and quotes by `quote_id` and `mention_id`, never by text: the server refuses a note containing any run of 20 or more characters from a quote in the findings pack. `critic_result` is set once per version, like the approval columns. On a third failure, `remove_quote_ids` carries the quotes found identifying ([System design](02-system-design.md#6-critic-loop)). Limits: result at most 128 KiB; timeout 10 seconds. Specific errors: `REQUEST_INVALID` (quote text in a note, or an unknown reference), `NOT_FOUND` (version), `ALREADY_EXISTS` (a different result is recorded).
+| Item | Contract |
+| --- | --- |
+| Schema | The critic result schema in [Critic](agents/critic.md#check_draft) |
+| Server checks | `result.run_id` and `result.version_no` equal the arguments; `result.snapshot_id` is the run's snapshot; every `figure_id`, `quote_id` and `event_id` in a fix target exists in the pack or the policy KB; `removed_quote_ids` is empty unless `final` is true; no `instruction` contains any run of 20 or more characters from a quote in the findings pack, so fixes name quotes by `quote_id` and `mention_id`, never by text |
+| Writes | `critic_result` on the version, set once, like the approval columns |
+| Limits | Result at most 128 KiB; timeout 10 seconds |
+| Specific errors | `REQUEST_INVALID` (quote text in an instruction, or an unknown reference); `NOT_FOUND` (version); `ALREADY_EXISTS` (a different result is recorded) |
+| Idempotency | The same result for the same version returns `reused: true` |
+
+On a third failure, or when the critic sets `escalate_now`, the result is `final` and `removed_quote_ids` carries the quotes found identifying ([System design](02-system-design.md#6-critic-loop)).
 
 ## Meltwater through the relay
 
@@ -1419,7 +1411,7 @@ Meltwater's MCP server requires an API customer whose package includes Meltwater
 | Category | Watch builder | Analyst | Rule |
 | --- | --- | --- | --- |
 | Boolean query help | Allowed | Denied | Drafts and explains the watch's Boolean query |
-| Saved searches | Draft only | Denied | May create or update saved searches named `psi-draft-<watch_id>-<n>`; may not delete a search, change one it did not create, start an export, create an alert or share anything. The recurring export starts only when an admin activates the approved watch ([Architecture](03-architecture.md#new-watch)). |
+| Saved searches | Draft only | Denied | May create or update saved searches named `psi-<env>-<watch_id>-v<n>`, where `n` is the draft config version; may not delete a search, change one it did not create, start an export, create an alert or share anything. The recurring export starts only when an admin activates the approved watch ([Architecture](03-architecture.md#new-watch)). |
 | Mention search | Read, to test a draft query | Read | Results never become quotes or figures: every quote must resolve to a `mention_id` in the snapshot, and every figure comes from `run_metric` |
 | Analytics | Read, to check a draft query's volume | Read | Context for the analyst's search for drivers, never a figure in the findings pack |
 | Anything else in the package | Denied | Denied | Refused with `PERMISSION_DENIED` |
@@ -1431,7 +1423,7 @@ What the relay does on every call:
 3. **Argument screen.** Refuses, with `FORBIDDEN_ARGUMENT`, any argument or Boolean query that selects by account (an author, handle or account-id operator or filter), so the bought server cannot be used to look up a person.
 4. **Credential.** Adds the Meltwater token, read from Secret Manager, to the upstream request. Agents never see it, and it never appears in a log or a result ([R-21](risk-register.md)).
 5. **Result screen.** Passes only the fields on a per-tool response allow-list, fixed in Phase 0 from the package's tool schemas, and drops everything else, including author names, handles, account ids, profile links and post URLs. It replaces `@handle` tokens in returned text with `@user`, the same rule collectors apply at ingest.
-6. **Budget.** Meltwater API pricing counts daily analytics calls among its bases ([Meltwater API pricing basis][mw-price]), so the relay caps calls at 50 per report run for the analyst and 100 per watch draft for the watch builder, and returns `CALL_BUDGET_EXCEEDED` beyond that ([R-27](risk-register.md)).
+6. **Budget.** Meltwater API pricing counts daily analytics calls among its bases ([Meltwater API pricing basis][mw-price]), so the relay caps calls at 50 per report run for the analyst and 100 per watch draft for the watch builder, and returns `CALL_BUDGET_EXCEEDED` beyond that ([R-27](risk-register.md)). These caps are a backstop: each agent's own limits are lower ([Analyst](agents/analyst.md), [Watch builder](agents/watch-builder.md)), so the relay refuses only when an agent misbehaves.
 7. **Audit.** One `ops.audit_log` row per call, with target `meltwater.<tool>`, the screened arguments and the result size.
 
 Relay errors: `PERMISSION_DENIED` (tool not allowed for the caller), `FORBIDDEN_ARGUMENT`, `CALL_BUDGET_EXCEEDED` (not retryable within the run), `UPSTREAM_ERROR` (Meltwater returned an error; retryable when Meltwater signals a rate limit or a server fault), `UNAVAILABLE` (Meltwater unreachable; retryable). A Meltwater MCP outage never blocks a report: the analyst's figures and quotes come from the warehouse and retrieval, so the analyst notes the gap and continues ([Meltwater outage runbook](runbooks/meltwater-outage.md)).
@@ -1442,8 +1434,8 @@ Each cell is a grant on the caller's service account; a call outside its cell is
 
 | Server | Tool | Orch. | Watch builder | Hygiene | Classifier | Analyst | Writer | Critic | Console |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| warehouse | `query_mentions` | | | R (`scoring`) | R (`labelling`) | R (`quote`, with `author_hash`) | | R (`quote`) | R (`quote`, with `author_hash`; editor and analyst roles) |
-| warehouse | `run_metric` | R (3 metrics) | | R | R | R | | R | R |
+| warehouse | `query_mentions` | | | R (`scoring`) | R (`labelling`) | R (`quote`) | | R (`quote`, code only) | R (`quote`; editor and analyst roles) |
+| warehouse | `run_metric` | | | R | R | R | | R | R |
 | warehouse | `get_snapshot` | R | | R | R | R | | R | |
 | warehouse | `freeze_snapshot` | W | | | | | | | |
 | warehouse | `seal_snapshot` | W | | | | | | | |
@@ -1455,7 +1447,7 @@ Each cell is a grant on the caller's service account; a call outside its cell is
 | retrieval | `search_reports` | | | | | R | R | R | |
 | retrieval | `search_examples` | | | | R | | | | |
 | policy-kb | `get_policy` | | R (with draft) | R | R | R | R | R | |
-| policy-kb | `get_events` | | R | | | R | | R | |
+| policy-kb | `get_events` | | R | | | R | R | R | |
 | reports | `get_style_guide` | | | | | | R | R | |
 | reports | `get_template` | | | | | | R | R | |
 | reports | `save_findings` | | | | | W | | | |
@@ -1472,7 +1464,7 @@ Explicit denials, each covered by a contract test:
 
 - **The writer reads no raw comment.** It has no grant on `query_mentions` or `search_mentions` and none on the Meltwater relay; its only route to comment text is the vetted quotes in the findings pack.
 - **No tool takes `author_hash` as input.** Nothing can search, list or filter by author ([ADR 0009](adr/0009-aggregate-only-reporting.md)).
-- **`author_hash` leaves the warehouse in two views only**: `scoring` to hygiene and `quote` to the analyst and the console. The critic's `quote` view omits it; no retrieval result carries it.
+- **`author_hash` leaves the warehouse in two views only**: `scoring` to hygiene, and `quote` to the analyst, the critic and the console, and only for mentions named by id. The analyst's and the critic's code use it to keep at most two quotes per author and drop it before any model call; no retrieval result carries it.
 - **`author_signals` go to hygiene alone**, in the `scoring` view.
 - **Each write tool has one owner**: classifications (classifier), hygiene flags (hygiene), freeze, seal and run states (orchestrator), findings (analyst), drafts (writer), critic results (orchestrator). The critic and the watch builder write nothing through the built servers.
 - **The classifier's examples come only from the few-shot pool** through `search_examples`; it has no `search_mentions` grant.
@@ -1495,7 +1487,7 @@ An illustrative `params` value for a `search_mentions` call:
 
 ```json
 {"watch": "fuel_subsidy", "period": {"start": "2027-01-04T00:00:00", "end": "2027-01-11T00:00:00"},
- "aspect": "quota", "k": 10, "text_sha256": "<64 hex characters>", "text_len": "<length>",
+ "aspect": "allowance", "k": 10, "text_sha256": "<64 hex characters>", "text_len": "<length>",
  "a2a_task_id": "<task id>"}
 ```
 
@@ -1508,7 +1500,7 @@ Contract tests run in CI against every server build, in dev on recorded fixtures
 | Test | What it asserts | Guards |
 | --- | --- | --- |
 | No handle fields | Walking every published `outputSchema` and every relay response allow-list finds no property named `handle`, `username`, `user_name`, `screen_name`, `display_name`, `author`, `author_name`, `profile_url`, `user_id`, `account_id`, `avatar_url` or `byline`, and `additionalProperties` is false on every object | [ADR 0009](adr/0009-aggregate-only-reporting.md), R-09 |
-| `author_hash` placement | `author_hash` appears only in the `scoring` and `quote` row schemas of `query_mentions`; a fixture call as the critic gets no `author_hash`; `author_signals` appear only in `scoring` | NFR-4 |
+| `author_hash` placement | `author_hash` appears only in the `scoring` and `quote` row schemas of `query_mentions`; a `quote` call without a `mention_id` filter is refused; `author_signals` appear only in `scoring` | NFR-4 |
 | No author input | No `inputSchema` has a property containing `author`; a 64-hex string in any argument returns `FORBIDDEN_ARGUMENT` | ADR 0009 |
 | `run_id` required | Every tool, called without `_meta.run_id`, returns `RUN_ID_REQUIRED` and writes a `denied` audit row; a mismatched argument `run_id` returns `RUN_ID_MISMATCH` | FR-19 |
 | Grants match the matrix | For every service account and tool, allow or deny matches the [access matrix](#access-matrix), views and subsets included; `tools/list` lists exactly the granted tools | NFR-5, R-21 |

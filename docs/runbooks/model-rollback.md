@@ -2,7 +2,7 @@
 
 *Status: Development in progress · Not yet deployed · Deployment plan complete · Last updated: December 2026*
 
-Use this runbook when a model or prompt version must stop serving: labels have drifted, a new version misbehaves, or the pinned model is unavailable. Every model and prompt version in PSI is pinned, every label records the version that produced it, and Cloud Run keeps earlier revisions, so rolling back is a traffic change, not a rebuild ([Deployment strategy](../10-deployment-strategy.md#rolling-out-and-rolling-back)).
+Use this runbook when a model or prompt version must stop serving: labels have drifted, a new version misbehaves, or the pinned model is unavailable. Every model and prompt version in PSI is pinned, every label records the version that produced it, and Cloud Run keeps earlier revisions, so rolling back is a release-record change for the classifier and a traffic change for the other agents, never a rebuild ([Deployment strategy](../10-deployment-strategy.md#rolling-out-and-rolling-back)).
 
 ## When to use
 
@@ -19,25 +19,26 @@ Use this runbook when a model or prompt version must stop serving: labels have d
 - The orchestrator never swaps models on its own; a person decides.
 - Only a version that holds a current gate pass for the same job may serve ([Evaluation plan](../07-evaluation-plan.md)).
 - Model versions are exact, never aliases.
-- A global endpoint is used only with the client's written sign-off ([ADR 0003](../adr/0003-claude-on-vertex-tiered-by-job.md)).
+- A global endpoint is used only with the client's written sign-off, and only for online calls; the classifier's batch labelling cannot use it ([ADR 0003](../adr/0003-claude-on-vertex-tiered-by-job.md)).
 - Approved reports are never re-run.
 
 ## Steps for the classifier
 
 1. **Confirm the problem.** Compare the drift-check agreement, invalid rate and label shares for the current version with the previous one on the model-quality dashboard.
-2. **If a new version is still in canary**, it writes only shadow rows that no metric reads. Route its traffic back to the current revision; nothing in any report changes.
-3. **If the new version was promoted**, route traffic back to the last good revision:
+2. **If a new version is still a candidate**, it writes only shadow rows that no metric reads. Mark it `rejected` through the release pipeline; the shadow copies stop at the next daily task, and nothing in any report changes.
+3. **If the new version was promoted**, the labelling version is set by the release record, not by Cloud Run traffic, so the rollback is a release-record change. Promote the last good version again through the release pipeline: it is recorded as `promoting` and labels the days since it was retired, then becomes `current` when its coverage is complete, and the bad version is retired ([Classifier](../agents/classifier.md#canary-and-promotion)). Rows that already exist are skipped, so only the missing days need labelling.
+4. **Keep reports off the bad labels.** Until the good version is `current` again, snapshots would pin the bad one. If a report day falls before then, the platform engineer places the watch on hold from the console, with the same effect as a drift hold: collection and labelling continue, and no report run opens. The bad version's rows stay in the table, keyed by `model_version` and `prompt_version`, but no metric reads them once the good version is current.
+5. **If the fault was in code rather than in the bundle or model**, also route the classifier's traffic back to its last good revision:
 
    ```text
    gcloud run services update-traffic classifier --to-revisions=<last good revision>=100 --region=asia-southeast1 --project=<prod project>
    ```
 
-4. **Relabel what the bad version labelled.** Labels are keyed by `model_version` and `prompt_version`, so the bad version's rows stay in the table but are no longer read once the good version's labels exist. Back-label the open period and the trailing 28 days with the good version.
-5. **A watch on drift hold** stays on hold until a fix passes the release gate. Collection and labelling continue during the hold; no report run opens. When the hold lifts, the editor may request a late run for the held period.
+6. **A watch on drift hold** stays on hold until a fix passes the release gate. Collection and labelling continue during the hold; no report run opens. When the hold lifts, the editor may request a late run for the held period.
 
 ## Steps for the analyst, writer or critic
 
-1. Route the agent's traffic back to its last good revision, the same way as step 3 above, with the agent's service name.
+1. Route the agent's traffic back to its last good revision, with the command in step 5 above and the agent's service name. The analyst's, writer's and critic's prompts and model versions ship inside their images, so a traffic change rolls them back.
 2. If a report run failed because of the bad version, re-run it from its snapshot after the rollback ([Report day](report-day.md)).
 3. If the critic was rolled back, check the planted-error results of the version now serving; the critic must catch every planted error.
 

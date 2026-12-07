@@ -8,7 +8,7 @@ Use this runbook when Meltwater data does not arrive: an export day is missing, 
 
 | Alert or sign | Meaning |
 | --- | --- |
-| Source missing: Meltwater | A Meltwater export day for a watch has not landed by the 04:00 MYT cut; the editor is told at once |
+| Source missing: Meltwater | A Meltwater export day for a watch has not landed by the 04:00 MYT cut; the platform engineer is alerted, and if the day is still missing at the report-day freeze, the editor is told at once |
 | Completeness warning | A Meltwater source-day is below a quarter of its trailing 28-day median |
 | Collector errors | `collect-meltwater` failing repeatedly in the daily cycle |
 | Relay errors | The watch builder or analyst cannot reach Meltwater MCP through `meltwater-relay` |

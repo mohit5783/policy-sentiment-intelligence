@@ -122,7 +122,7 @@ The writer's service account holds the grants below and nothing else; a call out
 
 Denied by design: `query_mentions` and `search_mentions`, so the writer has no route to a raw comment ([Architecture, MCP access matrix](../03-architecture.md#mcp-access-matrix)). It also holds no `run_metric`, `get_snapshot`, Meltwater or write grant other than `save_draft`.
 
-The `get_events` grant is the one read this spec adds to the access matrix in [Architecture](../03-architecture.md#mcp-access-matrix). Drivers must name a dated event, and the pack carries only its `event_id`. The grant returns policy facts, never comment text.
+The writer needs `get_events` because drivers must name a dated event and the pack carries only its `event_id`. The grant returns policy facts, never comment text ([Architecture](../03-architecture.md#mcp-access-matrix)).
 
 ## Model and settings
 
@@ -213,7 +213,7 @@ Why placeholders rather than "copy the numbers carefully": a model that retypes 
 
 ### The draft document
 
-The `doc` sent to `save_draft` is the model's output merged with code-built blocks. `body` and `headlines` map onto the `reports.report_versions` columns of the same names.
+The `doc` sent to `save_draft` is the model's output merged with code-built blocks. `body` and `headlines` map onto the `reports.report_versions` columns of the same names, and the reports server stores the version fields beside them ([MCP tools](../05-mcp-tools.md#save_draft)).
 
 ```json
 {
@@ -223,13 +223,16 @@ The `doc` sent to `save_draft` is the model's output merged with code-built bloc
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "run_id", "snapshot_id", "findings_version", "template_id",
-               "renderer_version", "cycle", "critic_round", "dominant_sentiment", "headlines", "body"],
+               "prompt_version", "model_version", "renderer_version", "cycle", "critic_round",
+               "dominant_sentiment", "headlines", "body"],
   "properties": {
     "schema_version": {"const": "1"},
     "run_id": {"type": "string", "pattern": "^r-[a-z][a-z0-9_]*-[wm][0-9]{8}$"},
     "snapshot_id": {"type": "string", "pattern": "^s-[a-z][a-z0-9_]*-[wm][0-9]{8}$"},
     "findings_version": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "template_id": {"type": "string"},
+    "prompt_version": {"type": "string", "description": "The writer prompt version that produced the model's part"},
+    "model_version": {"type": "string", "description": "The exact pinned model version"},
     "renderer_version": {"type": "string"},
     "cycle": {"type": "integer", "minimum": 1},
     "critic_round": {"type": "integer", "minimum": 0, "maximum": 2},

@@ -43,7 +43,7 @@ Google Cloud is chosen for four reasons:
 1. Stored data is public posts with salted-hash authors; no handle or display name is stored anywhere in PSI.
 2. The client and JDN approve Singapore in writing before go-live. This is a Phase 0 gate condition (R-10).
 3. Embeddings and reranking are self-hosted in-region ([ADR 0004](0004-self-hosted-embeddings-and-reranker.md)). Google's data-residency page lists gemini-embedding-001 processing commitments only for the US and EU multi-regions.
-4. Each Claude model's availability in asia-southeast1 is confirmed at go-live. A model not offered there uses the global endpoint only with the client's written sign-off (R-11).
+4. Each Claude model's availability in asia-southeast1 is confirmed at go-live. A model not offered there uses the global endpoint only with the client's written sign-off, and only for online calls; batch labelling cannot use the global endpoint (R-11).
 5. When Google's Malaysian region opens, PSI moves there by redeploy and data copy, after model availability is rechecked per model (R-24).
 
 ### Fallback

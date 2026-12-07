@@ -13,7 +13,7 @@
     {
       "id": "write_draft",
       "name": "Write a draft",
-      "description": "Input: run_id, findings pack id, and optional critic or editor notes by reference. Output: the draft version id; the draft is saved through the reports MCP server.",
+      "description": "Input: run_id, findings_version, and optional critic or editor notes by reference. Output: the draft version number; the draft is saved through the reports MCP server.",
       "inputModes": [
         "application/json"
       ],

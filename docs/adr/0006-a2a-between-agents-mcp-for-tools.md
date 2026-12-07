@@ -8,7 +8,7 @@ PSI's agents hand work to each other only over A2A v1.0, and reach data and exte
 
 ## Context
 
-The seven agents differ in model, rhythm and risk. The orchestrator and hygiene are deterministic code ([ADR 0007](0007-deterministic-orchestrator-and-hygiene.md)). The classifier labels daily through Vertex AI Batch, and a new version takes 10% of traffic before 100%. The report crew runs only on report day, between 07:00 and 10:00 MYT; the watch builder runs when a new policy arrives. Each must be released, scaled and replaced on its own terms.
+The seven agents differ in model, rhythm and risk. The orchestrator and hygiene are deterministic code ([ADR 0007](0007-deterministic-orchestrator-and-hygiene.md)). The classifier labels daily through Vertex AI Batch, and a new version labels a share of requests as shadow rows before it takes over. The report crew runs only on report day, between 07:00 and 10:00 MYT; the watch builder runs when a new policy arrives. Each must be released, scaled and replaced on its own terms.
 
 Data access carries the hard requirements:
 
@@ -36,13 +36,13 @@ The team is small: a development lead and one platform engineer ([R-28](../risk-
 
 | Server | Built or bought | Used by |
 | --- | --- | --- |
-| Meltwater | Bought, remote | Watch builder, analyst |
-| `warehouse` | Built | Hygiene, classifier, analyst, critic |
-| `retrieval` | Built | Analyst, writer, critic |
-| `policy-kb` | Built | Watch builder, analyst, critic |
-| `reports` | Built | Writer, critic, orchestrator |
+| Meltwater, through `meltwater-relay` | Bought, remote | Watch builder, analyst |
+| `warehouse` | Built | Orchestrator, hygiene, classifier, analyst, critic, editor console |
+| `retrieval` | Built | Classifier, analyst, writer, critic |
+| `policy-kb` | Built | Watch builder, hygiene, classifier, analyst, writer, critic |
+| `reports` | Built | Orchestrator, analyst, writer, critic, editor console |
 
-The four built servers run on Cloud Run behind IAM. Each agent's service account is granted only the servers that list it, and each write tool only to its owning agent: `write_classifications` to the classifier, `write_hygiene` to hygiene, `save_draft` to the writer. Meltwater MCP needs an API package that includes it, signs in by OAuth or an API token in an `apikey` header, and offers tools that depend on the package ([MCP tools](../05-mcp-tools.md)).
+The four built servers run on Cloud Run behind IAM. Each agent's service account is granted only the servers that list it, and within each server only the tools the [access matrix](../03-architecture.md#mcp-access-matrix) gives it. Each write tool has one owner: `write_classifications` the classifier, `write_hygiene` hygiene, `freeze_snapshot`, `seal_snapshot`, `record_run_state` and `save_critic_result` the orchestrator, `save_findings` the analyst, and `save_draft` the writer. Meltwater MCP needs an API package that includes it, signs in by OAuth or an API token in an `apikey` header, and offers tools that depend on the package ([MCP tools](../05-mcp-tools.md)).
 
 **Phasing.** In Phase 1 the agents run in one process: the orchestrator calls them through their final A2A skill interfaces, and they call tools by their final MCP names and schemas. The critic and watch builder join in Phase 2. Recorded-fixture tests from Phase 1 rerun unchanged against the Phase 2 services ([Roadmap](../roadmap.md)).
 
@@ -73,16 +73,23 @@ flowchart LR
   WB -.-> MW
   WB -.-> PK
   HY -.-> WH
+  HY -.-> PK
   CL -.-> WH
+  CL -.-> RE
+  CL -.-> PK
   AN -.-> MW
   AN -.-> WH
   AN -.-> RE
   AN -.-> PK
+  AN -.-> RP
   WR -.-> RE
+  WR -.-> PK
   WR -.-> RP
   CR -.-> WH
   CR -.-> RE
   CR -.-> PK
+  CR -.-> RP
+  ORC -.-> WH
   ORC -.-> RP
 ```
 
@@ -92,7 +99,7 @@ Notice that every solid A2A arrow starts at the orchestrator, and no agent reach
 
 | Alternative | What it offers | Why rejected |
 | --- | --- | --- |
-| One monolithic agent holding every tool | The simplest build: one deploy, no network hops, one log stream. Phase 1 is close to this. | One service account would hold every tool, so a comment that steers any step reaches all of them. The classifier could not take 10% of traffic alone, daily and report-day work could not scale apart, and every change would redeploy everything. Kept as the Phase 1 shape, not the target. |
+| One monolithic agent holding every tool | The simplest build: one deploy, no network hops, one log stream. Phase 1 is close to this. | One service account would hold every tool, so a comment that steers any step reaches all of them. The classifier could not be released on its own, daily and report-day work could not scale apart, and every change would redeploy everything. Kept as the Phase 1 shape, not the target. |
 | Direct database and API access from agents | Fewer services, lower latency, full query freedom | Credentials would live in agents. Logging with `run_id`, the `author_hash`-only rule and the named-metric rule would depend on each agent's code instead of one server per store, so one forgotten check leaks. |
 | An in-house RPC contract or a message queue between agents | Works, and many systems are built this way; a queue gives durable delivery | PSI would define and maintain its own discovery, task states, cancellation by run, progress notifications and card signing; A2A v1.0 defines these and ADK supports it. Cloud Workflows already makes the step sequence durable. In its favour, this route avoids A2A churn ([R-25](../risk-register.md#operations)). |
 | Agents exposed to the orchestrator as MCP tools | One protocol instead of two | MCP fits an agent calling tools on a server. PSI's hand-offs are long tasks between separately deployed, separately identified services, which needs the agent cards, signed identity, task states and push notifications A2A v1.0 defines. |
@@ -101,7 +108,7 @@ Notice that every solid A2A arrow starts at the orchestrator, and no agent reach
 
 Positive:
 
-- Each agent deploys, scales and rolls back alone, including the classifier's 10% traffic split.
+- Each agent deploys, scales and rolls back alone, and the classifier's candidate versions run beside the current one without touching the other agents.
 - Least privilege per agent: a steered agent reaches only its own servers ([R-20](../risk-register.md#security), [R-21](../risk-register.md#security)).
 - One audit point per store: every data access passes an MCP server that logs it with `run_id` ([R-09](../risk-register.md#legal-and-governance)).
 - A2A and MCP are open protocols, which keeps vendor exits real ([R-26](../risk-register.md#cost)).

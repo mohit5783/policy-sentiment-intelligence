@@ -13,7 +13,7 @@
     {
       "id": "draft_watch",
       "name": "Draft a watch",
-      "description": "Input: watch_id, policy references, and the cadence and report template set by an admin. Output: a draft watch config with rationale and a draft Meltwater Boolean query; nothing activates without editor approval.",
+      "description": "Input: run_id, watch_id, the draft config version, the cadence and report template set by an admin, and policy document ids. Output: a draft watch config with rationale and a draft Meltwater Boolean query; nothing activates without editor approval.",
       "inputModes": [
         "application/json"
       ],

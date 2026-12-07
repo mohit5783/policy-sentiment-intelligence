@@ -172,7 +172,7 @@ Object metadata carries `record_count` and `payload_sha256`, so the normaliser c
 
 ### What collectors change before writing
 
-Collectors replace account identifiers before the first write; everything else lands unchanged (CANON §10, §10b).
+Collectors replace account identifiers before the first write; everything else lands unchanged. The salt and hashing rules are in [System design](02-system-design.md#author-identifiers-hashed-at-ingest).
 
 | Field in the payload | Written as |
 | --- | --- |
@@ -290,7 +290,7 @@ CREATE TABLE psi.classifications (
   emotion          STRING    NOT NULL OPTIONS (description = 'anger | worry | relief | approval | mockery | none'),
   sarcasm          BOOL      NOT NULL,
   confidence       NUMERIC   NOT NULL OPTIONS (description = 'Model-reported, in [0, 1]; low values feed the annotation queue'),
-  is_shadow        BOOL      NOT NULL OPTIONS (description = 'TRUE for rows from a canary version taking 10% of requests; no metric reads them'),
+  is_shadow        BOOL      NOT NULL OPTIONS (description = 'TRUE for rows from a candidate version labelling a seeded 10% of requests; no metric reads them'),
   label_path       STRING    NOT NULL OPTIONS (description = 'batch (daily Vertex AI batch job) | online (report-day catch-up, standard API)'),
   job_id           STRING    NOT NULL,
   request_id       STRING    NOT NULL OPTIONS (description = '<job_id>/<n>: the request of up to 50 mentions'),
@@ -345,7 +345,7 @@ WHEN NOT MATCHED THEN
           s.job_id, s.request_id, s.item_index, s.run_id, CURRENT_TIMESTAMP());
 ```
 
-A request is merged only when every item passed the schema and its numbers map back to exactly the input mentions (CANON §10). Batch job inputs and outputs also stay in `psi_staging`, as Vertex AI reads Claude batch input from BigQuery and writes results back to it ([Vertex AI batch for Claude](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/partner-models/claude/batch)). Staging is scratch: its partitions expire, and nothing reads it for a figure.
+A request is merged only when every item passed the schema and its numbers map back to exactly the input mentions ([ADR 0008](adr/0008-batch-labelling-50-per-request.md)). Batch job inputs and outputs also stay in `psi_staging`, as Vertex AI reads Claude batch input from BigQuery and writes results back to it ([Vertex AI batch for Claude](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/partner-models/claude/batch)). Staging is scratch: its partitions expire, and nothing reads it for a figure.
 
 When a classifier version is promoted, it labels the open period and the trailing 28 days in the following daily batches, so a snapshot never needs two versions to cover its period or its series.
 
@@ -363,7 +363,7 @@ CREATE TABLE psi.hygiene_flags (
   bot_score         NUMERIC   NOT NULL OPTIONS (description = '0..1, three decimal places. >= 0.8 is set aside as likely_bot; retrieval keeps < 0.5.'),
   set_aside         BOOL      NOT NULL,
   set_aside_reason  STRING             OPTIONS (description = 'duplicate | likely_bot | off_topic; NULL when retained'),
-  flags             ARRAY<STRING>      OPTIONS (description = 'Signal codes that fired: new_account, high_post_rate, near_identical_text, odd_hour_burst, copy_paste_wave'),
+  flags             ARRAY<STRING>      OPTIONS (description = 'Signal codes that fired: new_account, high_post_rate, low_followers, near_identical_text, odd_hour_burst, copy_paste_wave'),
   burst_id          STRING             OPTIONS (description = 'Groups mentions judged part of one coordinated burst. Internal key; names no campaign and no account.'),
   run_id            STRING    NOT NULL OPTIONS (description = 'Daily execution id, or the report run_id'),
   computed_at       TIMESTAMP NOT NULL OPTIONS (description = 'Commit time; compared with snapshots.sealed_at'),
@@ -374,7 +374,7 @@ CLUSTER BY watch_id, hygiene_version, mention_id
 OPTIONS (require_partition_filter = TRUE);
 ```
 
-CANON's logical classification record includes `bot_score`. Physically it lives here, because hygiene owns it and the period-wide pass can raise it after labelling; the as-of function below joins it back, so a metric sees the logical record.
+The logical classification record includes `bot_score`. Physically it lives here, because hygiene owns it and the period-wide pass can raise it after labelling; the as-of function below joins it back, so a metric sees the logical record.
 
 ### `daily_aggregates`
 
@@ -608,7 +608,7 @@ FROM (
 );
 ```
 
-This is the weighting in CANON: w_i = (1 + ln(1 + likes_i)) · (1 − bot_i), and net sentiment = Σ w_i s_i / Σ w_i. The population matches the one defined in [Named metrics](02-system-design.md#named-metrics).
+This is the weighting the PRD sets: w_i = (1 + ln(1 + likes_i)) · (1 − bot_i), and net sentiment = Σ w_i s_i / Σ w_i. The population matches the one defined in [Named metrics](02-system-design.md#named-metrics).
 
 ### What makes the recomputation exact
 
@@ -809,7 +809,7 @@ CREATE TABLE policy.policy_events (
   event_date           date        NOT NULL,  -- MYT date it happened or was announced
   effective_date       date,                  -- when the change takes effect, if different
   kind                 text        NOT NULL CHECK (kind IN
-                         ('announcement', 'price_change', 'eligibility_change', 'quota_change',
+                         ('announcement', 'price_change', 'eligibility_change', 'allowance_change',
                           'rollout', 'clarification', 'other')),
   title                text        NOT NULL,
   description          text        NOT NULL,
@@ -858,10 +858,12 @@ CREATE TABLE reports.report_versions (
   author_kind        text        NOT NULL CHECK (author_kind IN ('writer', 'editor')),
   created_by         text        NOT NULL,     -- writer service account or editor SSO principal
   prompt_version     text,                     -- writer prompt version, for writer versions
-  body               jsonb       NOT NULL,     -- sections: text plus figure_refs and quote_refs
+  model_version      text,                     -- exact writer model version, for writer versions
+  renderer_version   text        NOT NULL,     -- renderer library version that resolves the placeholders
+  body               jsonb       NOT NULL,     -- sections of blocks: text with placeholders, plus figure, quote and event refs
   headlines          jsonb       NOT NULL CHECK (jsonb_typeof(headlines) = 'array'
                                                  AND jsonb_array_length(headlines) = 8),
-  critic_result      jsonb,                    -- pass or fail, counts per check, fixes as figure_id / quote_id refs
+  critic_result      jsonb,                    -- the critic result document: verdict, checks, fixes by reference
   editor_notes       text,                     -- send-back or edit notes
   edit_class         text CHECK (edit_class IN ('minor', 'substantive')),  -- minor = wording only
   approved_by        text,                     -- editor SSO principal
@@ -873,7 +875,7 @@ CREATE TABLE reports.report_versions (
 );
 ```
 
-Each number in `body` sits beside a `figure_ref` and each quote beside a `quote_ref`, so the critic recomputes a number from its figure and finds a quote by its `mention_id` without parsing prose. `edit_class` is the evidence for the Phase 2 gate, where a minor edit changes wording only ([Roadmap](roadmap.md#phase-2-full-system)).
+`body` and `headlines` follow the draft document schema in [Writer](agents/writer.md#the-draft-document), and `critic_result` the critic result schema in [Critic](agents/critic.md#check_draft). A number or quote appears in `body` only as a placeholder such as `{{F012}}` or `{{Q03}}`, listed in the block's references, so the critic recomputes a number from its figure and finds a quote by its `mention_id` without parsing prose. An editor version is stored in the same shape: the console turns the editor's edits back into placeholders where a figure or quote is kept, and a changed figure or quote is checked again ([Critic](agents/critic.md)). `edit_class` is the evidence for the Phase 2 gate, where a minor edit changes wording only ([Roadmap](roadmap.md#phase-2-full-system)).
 
 ### `ops.watches` and `ops.watch_memory`
 
@@ -939,6 +941,18 @@ REVOKE UPDATE, DELETE, TRUNCATE ON ops.audit_log FROM PUBLIC;
 
 A query string sent to `search_mentions` is free text written by an agent, and it may echo a comment, so it is logged as its SHA-256 and length. The `CHECK` blocks forbidden top-level keys; the shared logging library rejects them at any depth. Writers hold `INSERT` only; old months are removed by dropping partitions under the retention period.
 
+### Control and evaluation tables
+
+Some Postgres tables belong to one component and are specified beside it. None holds comment text, a handle or an `author_hash`.
+
+| Table | Holds | Written by | Specified in |
+| --- | --- | --- | --- |
+| `ops.run_control`, `ops.a2a_tasks`, `ops.batch_queue`, `ops.escalations` | Live run state, one row per A2A dispatch, the batch submission queue, and escalations to people | Orchestrator; `drift-check` also raises escalations | [Orchestrator](agents/orchestrator.md#run-records) |
+| `ops.classifier_releases` | One row per watch and classifier version, with its state (`candidate`, `promoting`, `current`, `retired`, `rejected`) and gate languages | Release pipeline; the orchestrator moves `promoting` to `current` | [Classifier](agents/classifier.md#bundles-and-versions) |
+| `ops.release_gates` | A summary of each passing gate record: version pair, verdicts, `gate_langs`, `drift_reference`, signers | Gate scoring job, one way from staging | [Evaluation plan](07-evaluation-plan.md#gate-record) |
+| `gold.drift_samples` | Each week's 100 drawn mentions per watch, their item text, and the annotator's and adjudicated labels | `drift-check` (draw); labelling queue (labels) | [Evaluation plan](07-evaluation-plan.md#weekly-drift-check) |
+| `gold.retrieval_queries`, `gold.retrieval_judgements` | The judged retrieval queries and their relevance judgements | Labelling queue | [Evaluation plan](07-evaluation-plan.md) |
+
 ### `gold.gold_items` and `gold.gold_labels`
 
 The gold set: two independent annotators per item and an adjudicated label ([Evaluation plan](07-evaluation-plan.md)). An item's split is set once and never changes, so a held-out item can never become a few-shot example.
@@ -968,8 +982,9 @@ CREATE TABLE gold.gold_labels (
   labeller_id        text,        -- pseudonymous staff or contractor id; NULL when auto-adjudicated
   auto_agreed        boolean     NOT NULL DEFAULT false,  -- adjudicated row copied because both annotators agreed on every field
   guideline_version  text        NOT NULL,
-  sentiment_label    text        NOT NULL CHECK (sentiment_label IN ('negative', 'neutral', 'positive')),
-  aspects            jsonb       NOT NULL,  -- [{"aspect": "...", "sentiment_label": "..."}]
+  sentiment_score    numeric(4,3) NOT NULL CHECK (sentiment_score BETWEEN -1 AND 1),  -- the anchor; for adjudicated rows, an anchor or the mean of two (e.g. -0.75)
+  sentiment_label    text        NOT NULL CHECK (sentiment_label IN ('negative', 'neutral', 'positive')),  -- derived from the score by the shared thresholds
+  aspects            jsonb       NOT NULL,  -- [{"aspect": "...", "sentiment_score": -0.5, "sentiment_label": "..."}]
   stance_policy      text        NOT NULL CHECK (stance_policy IN ('support', 'oppose', 'mixed', 'none')),
   stance_govt        text        NOT NULL CHECK (stance_govt   IN ('support', 'oppose', 'mixed', 'none')),
   emotion            text        NOT NULL CHECK (emotion IN
@@ -1003,7 +1018,7 @@ The model answers in short codes, which keeps output tokens low and leaves no fr
 | Sarcasm | `x` | `1` or `0` | `sarcasm` |
 | Confidence | `c` | Integer 0–100 | `confidence` = c / 100 |
 
-For the `fuel_subsidy` watch, `a1`…`a6` are `price`, `quota`, `eligibility`, `pump_process`, `foreigners`, `fiscal_savings`.
+For the `fuel_subsidy` watch, `a1`…`a6` are `price`, `allowance`, `eligibility`, `access`, `leakage`, `fiscal_savings`.
 
 ```json
 {
@@ -1061,7 +1076,7 @@ An illustrative record for an invented comment, "Bagus la tu, tunggu 3 jam kat p
 {"i": 7, "s": -70, "a": [{"k": "a4", "s": -80}], "sp": "O", "sg": "N", "e": "mo", "x": 1, "c": 82}
 ```
 
-It decodes to `sentiment_score` −0.70 (`negative`), aspect `pump_process` at −0.80, `stance_policy` `oppose`, `stance_govt` `none`, `emotion` `mockery`, `sarcasm` true and `confidence` 0.82.
+It decodes to `sentiment_score` −0.70 (`negative`), aspect `access` at −0.80, `stance_policy` `oppose`, `stance_govt` `none`, `emotion` `mockery`, `sarcasm` true and `confidence` 0.82.
 
 ### Findings pack
 
@@ -1169,11 +1184,13 @@ The findings pack is the writer's only data input. Every figure carries metric n
     "open_question": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["question_id", "question", "params"],
+      "required": ["question_id", "cut", "nearest_metric", "reason"],
       "properties": {
-        "question_id": {"type": "string", "pattern": "^OQ[0-9]{2}$"},
-        "question":    {"type": "string", "maxLength": 400},
-        "params":      {"type": "object"}
+        "question_id":    {"type": "string", "pattern": "^OQ[0-9]{2}$"},
+        "cut":            {"type": "object", "description": "The dimensions the missing figure would need, e.g. aspect and platform",
+                           "additionalProperties": {"type": ["string", "null"]}},
+        "nearest_metric": {"type": ["string", "null"]},
+        "reason":         {"type": "string", "maxLength": 300}
       }
     },
     "quote": {
@@ -1278,14 +1295,17 @@ Agents hold no credentials; they read only through their own MCP servers. The ta
 | Principal (service account) | Raw bucket | BigQuery | Postgres schemas | Docs bucket |
 | --- | --- | --- | --- | --- |
 | Collectors (one per source; ingest) | Create objects; read the salt | None | None | None |
-| Normaliser (ingest) | Read | Append `mentions` | None | None |
-| `warehouse` MCP server | None | Read `psi`; append `classifications` (classifier only), `hygiene_flags` (hygiene only), and `runs`, `snapshots`, `daily_aggregates` (orchestrator only); read and write `psi_staging` | None | None |
+| Normaliser (ingest) | Read | Append `mentions` | Write `policy` | Write `policy/` |
+| `warehouse` MCP server | None | Read `psi`; append `classifications` (classifier only), `hygiene_flags` (hygiene only), and `runs`, `snapshots`, `daily_aggregates` (orchestrator only); read and write `psi_staging` | Read `ops.classifier_releases` and `ops.release_gates`, to pin a snapshot | None |
 | `retrieval` MCP server | None | None | Read `vectors` | None |
-| `policy-kb` MCP server | None | None | Read `policy`, `vectors.policy_chunks` | Read `policy/` |
+| `policy-kb` MCP server | None | Read `watch_configs` | Read `policy`, `vectors.policy_chunks`, `ops.watches`, `ops.watch_memory` | Read `policy/` |
 | `reports` MCP server | None | None | Read and write `reports`; read `ops.watch_memory` | Read and write `reports/` |
-| Embedding job | None | Read `mentions`, `classifications`, `hygiene_flags` | Write `vectors` | None |
-| Policy collector | None | None | Write `policy`, `vectors.policy_chunks` | Write `policy/` |
-| Editor console | None | Append `watch_configs`; everything else through MCP servers | Read and write `ops.watches`, `ops.watch_memory`, approvals in `reports`, `gold` | Read `reports/` |
+| Embedding job | None | Read `mentions`, `classifications`, `hygiene_flags` | Read `policy`, approved `reports` sections and `gold` pool items; write `vectors` | None |
+| Policy collector | Create objects | None | None | None |
+| Editor console | None | Append `watch_configs`; everything else through MCP servers | Read and write `ops.watches` (including lifting a drift hold), `ops.watch_memory`, editor versions and approvals in `reports`, `gold` | Read `reports/`; write released PDFs |
+| Orchestrator | None | None | Read and write its control tables (`ops.run_control`, `ops.a2a_tasks`, `ops.batch_queue`, `ops.escalations`) and the state of `ops.classifier_releases`; read `ops.watches`, write `ops.watches.draft_config` | None |
+| `drift-check` job | None | Read `mentions`, `classifications` | Write `gold.drift_samples`, `ops.watches.drift_hold`, `ops.escalations`; read `ops.release_gates` | None |
+| Release pipeline and gate scoring job | None | None | Write `ops.classifier_releases` (new versions) and `ops.release_gates` (one-way summaries from staging) | None |
 | Every service above | None | None | Insert into `ops.audit_log` | None |
 
 | Person (SSO role) | What they can read |

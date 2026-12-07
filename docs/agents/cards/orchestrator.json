@@ -13,7 +13,7 @@
     {
       "id": "start_run",
       "name": "Start a run",
-      "description": "Input: kind (report, daily or watch_draft), watch_id and, for report runs, the period. Output: run_id and the initial run state.",
+      "description": "Input: kind (report, daily or watch_draft), watch_id and the requesting person; for a report, an existing run_id to re-run or the start of a held period; for a daily run, the date; for a watch draft, the draft config version. Output: run_id and the initial run state.",
       "inputModes": [
         "application/json"
       ],

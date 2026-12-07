@@ -13,7 +13,7 @@
     {
       "id": "check_draft",
       "name": "Check a draft",
-      "description": "Input: run_id and draft version id. Output: pass, or a list of fixes naming figures by figure_id and quotes by quote_id or mention_id, never by text.",
+      "description": "Input: run_id, snapshot_id and draft version number. Output: pass, or a list of fixes naming figures by figure_id and quotes by quote_id or mention_id, never by text.",
       "inputModes": [
         "application/json"
       ],

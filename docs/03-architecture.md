@@ -62,16 +62,16 @@ Most work happens daily, so report day finalises a week of work rather than star
 | Rhythm | Trigger | What runs | Agents involved |
 | --- | --- | --- | --- |
 | Daily | Cloud Scheduler starts one `daily-cycle` execution per active watch at 00:30 MYT; owned-account pulls run on their own schedule every 6 hours (00:00, 06:00, 12:00, 18:00 MYT) | Collectors, normaliser (authors hashed before any write), hygiene daily pass, embedding job, one Vertex AI batch labelling job per watch | Orchestrator, hygiene, classifier |
-| Report day | Cloud Scheduler at 07:00 MYT every day; the orchestrator opens runs only for watches due that day (Monday for weekly watches, the first working day of the month for monthly ones) | Snapshot, completeness check, catch-up labelling, week-wide hygiene pass, analyst, writer, critic, editor | Orchestrator, hygiene, classifier, analyst, writer, critic |
+| Report day | Cloud Scheduler at 07:00 MYT every day; the orchestrator opens runs only for watches due that day (Monday for weekly watches, the first working day of the month for monthly ones) | Snapshot, completeness check, catch-up labelling, period-wide hygiene pass, analyst, writer, critic, editor | Orchestrator, hygiene, classifier, analyst, writer, critic |
 | On demand | An admin opens a draft watch in the editor console | Watch builder drafts the watch for the editor | Orchestrator, watch builder |
 
 ### Structural rules
 
 | Rule | How the structure enforces it |
 | --- | --- |
-| Agents reach data only through MCP | Agent service accounts hold no role on BigQuery, Cloud SQL or the context-layer buckets; only MCP servers and data-layer jobs do. One bounded exception: the classifier writes request rows to, and reads result rows from, the `psi_staging` BigQuery dataset that its Vertex AI batch jobs read and write; labels reach the classification table only through `write_classifications` (see [Stores and who writes them](#stores-and-who-writes-them)). |
+| Agents reach data only through MCP | Agent service accounts hold no role on BigQuery, Cloud SQL or the context-layer buckets; only MCP servers and data-layer jobs do. Two bounded exceptions, neither touching mention, label or report data: the classifier writes request rows to, and reads result rows from, the `psi_staging` BigQuery dataset that its Vertex AI batch jobs read and write, and labels reach the classification table only through `write_classifications`; the orchestrator, which has no model, reads and writes its own control tables in the `ops` schema (run, task, queue and escalation records, classifier release states, watch-builder drafts) and reads `ops.watches` (see [Stores and who writes them](#stores-and-who-writes-them)). |
 | Agents talk to each other only over A2A, and only the orchestrator sends tasks | The orchestrator is the only A2A client of the six specialists; specialists serve skills and never hand tasks to each other. The editor console's only A2A calls are to the orchestrator's own two skills, `start_run` and `run_status`. |
-| Collectors are code, not agents | Collectors, the normaliser and the embedding job are Cloud Run jobs with no Vertex AI role, so they cannot call a model. |
+| Collectors are code, not agents | Collectors, the normaliser, the embedding job and `drift-check` are Cloud Run jobs with no Vertex AI role, so they cannot call a model. |
 | Agents hold no credentials | Platform tokens, the Meltwater token and the author-hash salt live in Secret Manager, readable only by the collectors, the ingest service and the Meltwater relay. Agents authenticate with their own service account identity. |
 | No LLM in workflow control or bot scoring | The orchestrator and hygiene have no Vertex AI role ([ADR 0007](adr/0007-deterministic-orchestrator-and-hygiene.md)). |
 | References, not data, between services | A2A messages and artifacts carry ids and versions (`run_id`, `snapshot_id`, table version, draft version), never comment text. |
@@ -139,7 +139,7 @@ Notice that the client's media team touches PSI only indirectly, by tagging post
 
 ## Containers
 
-PSI deploys as 15 Cloud Run services (14 from Phase 2, plus the streaming ingest service in Phase 3), seven Cloud Run jobs, four Cloud Workflows workflows and three Cloud Scheduler jobs, over three managed stores. Every service and job has its own service account.
+PSI deploys as 15 Cloud Run services (14 from Phase 2, plus the streaming ingest service in Phase 3), eight Cloud Run jobs, four Cloud Workflows workflows and four Cloud Scheduler jobs, over three managed stores. Every service and job has its own service account.
 
 ```mermaid
 flowchart TB
@@ -173,6 +173,7 @@ flowchart TB
         COLJ["collect-* (five jobs)"]
         NRM["normaliser"]
         EMB["embed"]
+        DRF["drift-check"]
     end
     subgraph STORES["Stores"]
         GCS["Cloud Storage:<br/>raw, docs"]
@@ -188,6 +189,7 @@ flowchart TB
     CON -- A2A --> ORC
     CON -- MCP reads --> MWH & MRP
     SCH --> WF
+    SCH --> DRF
     WF -- step calls --> ORC
     WF -- runs --> JOBS
     ORC -- A2A --> AGT
@@ -217,7 +219,7 @@ Notice that Cloud Workflows drives both the jobs and the orchestrator, while onl
 | --- | --- | --- | --- |
 | `orchestrator` | Cloud Run service, deterministic Python, no LLM; A2A server with skills `start_run` and `run_status`; A2A client of the six specialists | Opens runs, freezes and seals snapshots, dispatches A2A tasks, tracks them, retries, escalates to the editor; keeps the registry of approved signed cards and the per-project batch submission queue (at most 4 concurrent jobs) | Cloud Workflows (receives step calls, sends callbacks); specialists (A2A); `mcp-warehouse`, `mcp-reports` (MCP); operations tables in Cloud SQL |
 | `watch-builder` | Cloud Run service, Python with ADK, Claude Opus 5.5 | Turns a new policy into a draft watch: keywords in four languages, aspects, Meltwater Boolean query (Phase 2) | `mcp-policy-kb`, `meltwater-relay`; Vertex AI |
-| `hygiene` | Cloud Run service, Python rules and statistics, no LLM | Scores bots, spam, duplicates and coordinated bursts; daily on new mentions, week-wide on report day | `mcp-warehouse`, `mcp-policy-kb` |
+| `hygiene` | Cloud Run service, Python rules and statistics, no LLM | Scores bots, spam, duplicates and coordinated bursts; daily on new mentions, period-wide on report day | `mcp-warehouse`, `mcp-policy-kb` |
 | `classifier` | Cloud Run service, Python with ADK, Claude Haiku 5.5 | Labels sentiment, aspects, stance, emotion and sarcasm, 50 mentions per request; one Vertex AI batch job per watch per day, standard API for report-day catch-up | `mcp-warehouse`, `mcp-retrieval`, `mcp-policy-kb`; Vertex AI; `psi_staging` dataset |
 | `analyst` | Cloud Run service, Python with ADK, Claude Opus 5.5 (Claude Haiku 5.5 names clusters) | Runs named metrics, ties spikes to events, clusters themes, picks quotes; saves the findings pack | `mcp-warehouse`, `mcp-retrieval`, `mcp-policy-kb`, `mcp-reports`, `meltwater-relay`; Vertex AI |
 | `writer` | Cloud Run service, Python with ADK, Claude Opus 5.5 | Drafts the briefing and eight headline variants from the findings pack | `mcp-reports`, `mcp-retrieval`, `mcp-policy-kb`; Vertex AI |
@@ -231,7 +233,7 @@ Notice that Cloud Workflows drives both the jobs and the orchestrator, while onl
 | `editor-console` | Cloud Run service, web application behind Identity-Aware Proxy | Review, approval, edit and send-back; watch lifecycle; labelling queue; report release | `orchestrator` (A2A); `mcp-reports`, `mcp-warehouse` (MCP reads); Cloud Workflows (callbacks); operations tables, report store and gold set (own writes) |
 | `ingest-webhook` (Phase 3) | Cloud Run service | Receives Meltwater streaming pushes, hashes authors and masks `@handles`, lands payloads in the raw bucket for spike alerts only, apart from the mention table | `raw` bucket; Secret Manager (salt) |
 
-A new classifier version deploys as a new Cloud Run revision with 10% of traffic, and takes 100% only after it passes the gold-set gate ([Evaluation plan](07-evaluation-plan.md)). Its rows carry its own `model_version` and are shadow labels that no metric reads until it becomes current.
+A new classifier version is a release-record change, not a traffic split: as a candidate it labels a seeded 10% of each daily job's requests alongside the current version, and it becomes the labelling version only after it passes the gold-set gate ([Evaluation plan](07-evaluation-plan.md)). Its rows carry its own `model_version` and are shadow labels that no metric reads until it becomes current.
 
 ### Cloud Run jobs
 
@@ -244,6 +246,7 @@ A new classifier version deploys as a new Cloud Run revision with 10% of traffic
 | `collect-policy` | Checks official sources daily; writes only when a policy text changes | `daily-cycle` | Official sources; `raw` bucket |
 | `normaliser` | Maps raw payloads to the mention schema, drops duplicates by platform post id and URL; loads policy documents, sections and event rows into the policy KB | `daily-cycle`, `owned-cycle` | `raw` bucket; BigQuery; Cloud SQL (policy KB); `docs` bucket |
 | `embed` | Embeds retained new mentions, policy sections, approved report sections and the gold-set few-shot pool with multilingual-e5-large (`passage:` prefix); every vector row records the embedding model and image digest | `daily-cycle`; `report-run` after approval and for catch-up arrivals | BigQuery (read); Cloud SQL (vector store) |
+| `drift-check` | The weekly drift check, in code with no model: on Monday draws each watch's seeded sample of 100 mentions into the labelling queue; once the annotator's labels are in, scores them against the current classifier labels, and on a breach sets the watch's `drift_hold`, writes `drift.hold` to the audit log and raises an escalation to the editor ([Evaluation plan](07-evaluation-plan.md#weekly-drift-check)) | Cloud Scheduler job `drift`, daily at 09:00 MYT (draws on Mondays, scores when a sample is complete) | BigQuery (read); Cloud SQL (`gold.drift_samples`, `ops.release_gates` read, `ops.watches.drift_hold`, `ops.escalations`, audit log) |
 
 Collectors replace author identifiers with `author_hash`, and `@handle` tokens inside post and comment text with `@user`, before a payload is written; everything else in the raw payload lands unchanged. A collector that cannot read the salt writes nothing. How the normaliser maps fields, dedupes and derives event rows is in [System design](02-system-design.md).
 
@@ -270,8 +273,8 @@ A workflow waits for an A2A task through a Workflows callback: the orchestrator 
 | Vector store | Cloud SQL for PostgreSQL with pgvector, database `psi`, schema `vectors`, HNSW index, partitioned by watch and month | `embed` | `mcp-retrieval` |
 | Policy KB | Cloud SQL database `psi`, schema `policy`; documents in the `docs` bucket | `normaliser` | `mcp-policy-kb` |
 | Report store | Cloud SQL database `psi`, schema `reports`; files in the `docs` bucket | `mcp-reports` (findings packs, drafts), `editor-console` (editor versions, decisions, released PDFs) | `mcp-reports`; `editor-console` |
-| Operations tables | Cloud SQL database `psi`, schema `ops`: watch state and draft configs, approvals, watch memory, A2A task records, audit log | `editor-console` (draft configs, approvals, standing corrections), `orchestrator` (task records, watch-builder drafts), every MCP server (audit log) | `orchestrator`; `editor-console`; `mcp-policy-kb` (approved config and watch memory, read-only) |
-| Gold set | Cloud SQL database `psi`, schema `gold`: items, two annotators' labels and adjudicated labels, pool or held-out split | `editor-console` (labelling queue) | `mcp-retrieval` (few-shot pool only, through `search_examples`); the release-gate job in staging |
+| Operations tables | Cloud SQL database `psi`, schema `ops`: watch state and draft configs, approvals, watch memory, the orchestrator's run, task, queue and escalation records, classifier releases, release-gate summaries, audit log | `editor-console` (draft configs, approvals, standing corrections, hold lifts), `orchestrator` (run, task, queue and escalation records, watch-builder drafts, classifier release states), `drift-check` (`drift_hold`, escalations), the release-gate job (gate summaries), every MCP server (audit log) | `orchestrator`; `editor-console`; `mcp-policy-kb` (approved config and watch memory, read-only) |
+| Gold set | Cloud SQL database `psi`, schema `gold`: items, two annotators' labels and adjudicated labels, pool or held-out split, drift samples, retrieval queries and judgements | `editor-console` (labelling queue), `drift-check` (drift samples) | `mcp-retrieval` (few-shot pool only, through `search_examples`); the release-gate job in staging |
 | Credentials | Secret Manager: Meltwater token, platform tokens, author-hash salt | Platform engineer, through Terraform-managed access | Collectors and `ingest-webhook` (salt, one per environment); collectors and `meltwater-relay` (tokens) |
 
 All stores are in asia-southeast1. Retention follows the Meltwater licence and each platform's terms, with periods set by counsel.
@@ -286,13 +289,13 @@ Every skill takes references and returns references or a small structured result
 
 | Agent | Skill | Input | Output (artifact) | Called by |
 | --- | --- | --- | --- | --- |
-| Orchestrator | `start_run` | `kind` (`report`, `daily` or `watch_draft`), `watch_id`, optional `run_id` to re-run from an existing snapshot | `run_id` and workflow execution id | Editor console |
+| Orchestrator | `start_run` | `kind` (`report`, `daily` or `watch_draft`), `watch_id`, the requesting person; for a report, an existing `run_id` to re-run from its snapshot or the start of a held period; for a daily run, the date; for a watch draft, the draft config version | `run_id` and workflow execution id | Editor console |
 | Orchestrator | `run_status` | `run_id` | Run state, current step, state of each task, latest draft version | Editor console |
-| Watch builder | `draft_watch` | `run_id`, `watch_id`, draft config version opened by the admin | Draft config: keywords per language, aspects, Boolean query, drafted Meltwater saved search id | Orchestrator |
-| Hygiene | `score_mentions` | `run_id`, `watch_id`, mention id range | Count scored, hygiene table version | Orchestrator (daily) |
-| Hygiene | `score_period` | `run_id`, `snapshot_id` | Count scored, campaign flags raised, hygiene table version | Orchestrator (report day) |
+| Watch builder | `draft_watch` | `run_id`, `watch_id`, draft config version opened by the admin, cadence, report template, policy document ids | Draft config: keywords per language, aspects, Boolean query, drafted Meltwater saved search id | Orchestrator |
+| Hygiene | `score_mentions` | `run_id`, `watch_id`, mention id range | Counts selected, scored and set aside by reason; hygiene version | Orchestrator (daily) |
+| Hygiene | `score_period` | `run_id`, `snapshot_id` | Counts scored and set aside by reason, bursts found across the period, hygiene version | Orchestrator (report day) |
 | Classifier | `classify_batch` | `run_id`, mention id range | Count classified, classification table version | Orchestrator (daily) |
-| Classifier | `classify_catchup` | `run_id`, mention id range | Cancels the outstanding batch job for the range, labels through the standard API until 08:00 MYT; returns count classified, count left unlabelled, classification table version | Orchestrator (report day) |
+| Classifier | `classify_catchup` | `run_id`, `watch_id`, `snapshot_id`, mention id range, stop time (08:00 MYT) | Cancels the outstanding batch job for the range, labels through the standard API until 08:00 MYT; returns count classified, count left unlabelled, classification table version | Orchestrator (report day) |
 | Analyst | `build_findings` | `run_id`, `snapshot_id` | Findings pack version | Orchestrator |
 | Writer | `write_draft` | `run_id`, findings pack version, optional critic notes, flag for editor notes on the previous version | Draft version | Orchestrator |
 | Critic | `check_draft` | `run_id`, `snapshot_id`, draft version | Pass or fail, with notes that name figures by id and quotes by `mention_id`, never by text | Orchestrator |
@@ -306,7 +309,7 @@ Each cell is a grant on the agent's service account; a call outside its cell is 
 | Server | Tool | Orch. | Watch builder | Hygiene | Classifier | Analyst | Writer | Critic | Console |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | warehouse | `query_mentions(watch, period, filters)` | | | R | R | R | | R | R |
-| warehouse | `run_metric(name, params)` | R | | R | R | R | | R | R |
+| warehouse | `run_metric(name, params)` | | | R | R | R | | R | R |
 | warehouse | `get_snapshot(run_id)` | R | | R | R | R | | R | |
 | warehouse | `freeze_snapshot(run_id, watch, period)` | W | | | | | | | |
 | warehouse | `seal_snapshot(run_id)` | W | | | | | | | |
@@ -318,7 +321,7 @@ Each cell is a grant on the agent's service account; a call outside its cell is 
 | retrieval | `search_reports(text, watch)` | | | | | R | R | R | |
 | retrieval | `search_examples(mention_ids, watch, k)` | | | | R | | | | |
 | policy-kb | `get_policy(watch)` | | R | R | R | R | R | R | |
-| policy-kb | `get_events(watch, from, to)` | | R | | | R | | R | |
+| policy-kb | `get_events(watch, from, to)` | | R | | | R | R | R | |
 | reports | `get_style_guide()` | | | | | | R | R | |
 | reports | `get_template(id)` | | | | | | R | R | |
 | reports | `save_findings(run_id, pack)` | | | | | W | | | |
@@ -333,7 +336,7 @@ Notice three things in the matrix:
 
 - **Each write tool has exactly one owner.** Hygiene alone writes `bot_score` and campaign flags through `write_hygiene(batch)`; the classifier alone writes labels; the orchestrator alone freezes and seals snapshots; the analyst alone saves findings; the writer alone saves drafts.
 - **The writer cannot read a raw comment.** It holds no grant on `query_mentions` or `search_mentions`; its only route to comment text is the vetted quotes inside the findings pack.
-- **The classifier's few-shot examples come only from the 1,000-item few-shot pool.** `search_examples` uses the mean of the request's 50 embeddings as its query and never returns held-out test items.
+- **The classifier's few-shot examples come only from the few-shot pool (1,000 items at launch, growing as labels are added).** `search_examples` uses the mean of the request's 50 embeddings as its query and never returns held-out test items.
 
 The console column covers reads made on behalf of signed-in people; the console checks each person's role before it calls ([PRD FR-18](01-prd.md#fr-18-enforce-roles)). Tool parameters, results and errors are specified in [MCP tools](05-mcp-tools.md).
 
@@ -351,7 +354,7 @@ The console column covers reads made on behalf of signed-in people; the console 
 | `embed` | multilingual-e5-large, self-hosted ([model card][e5]) | In the job's container | 1,024 dimensions, 512-token input limit, `passage:` prefix |
 | `retrieval-models` | multilingual-e5-large and bge-reranker-v2-m3, self-hosted ([model card][bge]) | Called only by `mcp-retrieval` | `query:` prefix for query embeddings; reranker keeps the top 10 of 50; a search never mixes embedding model versions |
 
-Each model's availability in asia-southeast1 is confirmed at go-live; a model not offered there uses the global endpoint only with the client's written sign-off. Gemini on Vertex AI is the evaluated fallback, and a model change is a configuration change that must pass the release gate ([ADR 0003](adr/0003-claude-on-vertex-tiered-by-job.md)).
+Each model's availability in asia-southeast1 is confirmed at go-live; a model not offered there uses the global endpoint only with the client's written sign-off, and only for online calls, since batch labelling cannot use it. Gemini on Vertex AI is the evaluated fallback, and a model change is a configuration change that must pass the release gate ([ADR 0003](adr/0003-claude-on-vertex-tiered-by-job.md)).
 
 ### Inside an agent service
 
@@ -550,7 +553,7 @@ sequenceDiagram
     participant CON as Editor console
     actor ED as Editor
     WF->>ORC: open_run(watch), 07:00 MYT
-    ORC->>MW: freeze_snapshot, run_metric(completeness)
+    ORC->>MW: freeze_snapshot, returns completeness
     ORC->>CLS: A2A classify_catchup(final-day mentions still in a batch)
     CLS-->>ORC: completed or stopped at 08:00 MYT
     ORC->>HYG: A2A score_period(run_id, snapshot_id)

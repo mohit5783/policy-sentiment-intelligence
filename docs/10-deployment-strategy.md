@@ -2,7 +2,7 @@
 
 *Status: Development in progress · Not yet deployed · Deployment plan complete · Last updated: December 2026*
 
-PSI deploys to Google Cloud in asia-southeast1 (Singapore), with every resource defined in Terraform and every service shipped as a container image promoted by digest from dev to staging to prod. No manual step exists between a merged change and production, and no change that affects labels, retrieval or figures reaches production without passing the release gate. This plan is complete; nothing is deployed yet.
+PSI deploys to Google Cloud in asia-southeast1 (Singapore), with every resource defined in Terraform and every service shipped as a container image promoted by digest from dev to staging to prod. Every step from a merged change to production runs in the pipeline, with one human approval and no hand-run deployment, and no change that affects labels, retrieval or figures reaches production without passing the release gate. This plan is complete; nothing is deployed yet.
 
 ## Contents
 
@@ -115,7 +115,7 @@ Google documents deploying A2A agents to Cloud Run with IAM authentication, whic
 
 | Unit | Rollout | Rollback |
 | --- | --- | --- |
-| Classifier (new model or prompt version) | The new version takes 10% of labelling traffic through Cloud Run traffic splitting and writes shadow rows that no metric reads; it is promoted to 100% only after the gate result is confirmed on live data | Route traffic back to the previous revision; shadow rows are ignored by design ([Model rollback](runbooks/model-rollback.md)) |
+| Classifier (new model or prompt version) | The new version is recorded as a candidate in the release record; every daily labelling job also labels a seeded 10% of its requests with it, as shadow rows that no metric reads. It becomes the labelling version only after the gate result is confirmed on live data | Change the release record back to the previous version; shadow rows are ignored by design ([Model rollback](runbooks/model-rollback.md)) |
 | Other agents and MCP servers | New revision deployed with no traffic, smoke-tested on its revision URL, then moved to 100% | Route traffic back to the previous revision |
 | Jobs and workflows | Next scheduled execution uses the new version | Redeploy the previous digest or workflow revision |
 | Infrastructure | Terraform apply of the reviewed plan | Apply the previous configuration from version control |
@@ -141,11 +141,11 @@ Cloud Run keeps earlier revisions, so a rollback is a traffic change to the last
 
 ## Backup and recovery
 
-The raw bucket is the system's ground truth: the warehouse and the vector store can be rebuilt from it by replaying the normaliser, hygiene, embedding and labelling at pinned versions.
+The raw bucket is the ground truth for collected data: mentions can be rebuilt from it by replaying the normaliser. Labels and hygiene scores cannot be rebuilt exactly, because a model run again does not return byte-identical labels. The tables that figures depend on are therefore copied: a daily BigQuery table snapshot of `classifications`, `hygiene_flags`, `runs`, `snapshots`, `daily_aggregates` and `watch_configs`, kept for the retention period counsel sets ([Data model](04-data-model.md#retention-per-store)). BigQuery time travel covers at most the last seven days on top of that.
 
 | Failure | Recovery | Effect on reports |
 | --- | --- | --- |
-| A bad write or table change in BigQuery | BigQuery time travel or the pinned snapshot; re-derive from the raw bucket if older | None for approved reports: their snapshot ids still recompute |
+| A bad write or table change in BigQuery | Time travel within seven days; otherwise restore from the daily table snapshot; mentions can also be rebuilt from the raw bucket | None for approved reports: their figures recompute from the restored tables, and each keeps its findings pack |
 | Cloud SQL corruption or bad migration | Point-in-time recovery to before the change | Vectors can also be rebuilt from the warehouse by the `embed` job |
 | A failed or partial run | Re-run from the same `run_id` and `snapshot_id` ([Report day](runbooks/report-day.md)) | The draft may miss 10:00 MYT; the editor is told |
 | Zonal failure | Cloud Run and Cloud SQL high availability within the region | None expected |
@@ -160,7 +160,7 @@ The first live watch goes live only when every item is true ([Roadmap](roadmap.m
 - [ ] Meltwater API and MCP package in place; Malaysian coverage confirmed in writing; gaps recorded for the coverage box.
 - [ ] Residency approved in writing by the client and JDN for asia-southeast1.
 - [ ] Counsel's sign-off received.
-- [ ] Each model's availability in asia-southeast1 confirmed; any global endpoint use signed off by the client in writing.
+- [ ] Each model's availability in asia-southeast1 confirmed; any global endpoint use, for online calls only, signed off by the client in writing.
 - [ ] Release gate passed for the classifier; replay and planted-error tests passed for the report crew.
 - [ ] Perimeter tests and IAM deny tests pass in prod.
 - [ ] Billing budget alert set at the infrastructure allowance.

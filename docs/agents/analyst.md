@@ -83,12 +83,11 @@ The artifact carries references and counts only, never comment text, as every A2
     "pack": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["pack_version", "schema_version", "uri", "sha256"],
+      "required": ["findings_version", "schema_version", "uri"],
       "properties": {
-        "pack_version": {"type": "integer", "minimum": 1, "description": "Returned by save_findings"},
+        "findings_version": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Returned by save_findings: the SHA-256 of the canonical pack JSON, which the writer checks"},
         "schema_version": {"const": "1"},
-        "uri": {"type": "string", "pattern": "^gs://psi-(dev|staging|prod)-docs/reports/[a-z][a-z0-9_]*/r-[^/]+/findings-pack\\.json$"},
-        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        "uri": {"type": "string", "pattern": "^gs://psi-(dev|staging|prod)-docs/reports/[a-z][a-z0-9_]*/r-[^/]+/findings-pack\\.json$"}
       }
     },
     "counts": {
@@ -186,7 +185,7 @@ A failed task returns one error object instead of the artifact:
 }
 ```
 
-**Open questions travel in the pack.** A cut that no named metric covers is recorded in the findings pack's `open_questions` array (question id, the question, and the cut's parameters), never answered with an estimate; the figure arrives in a later run once a metric exists ([ADR 0005](../adr/0005-rag-never-counts.md), [Data model](../04-data-model.md#model-input-and-output-schemas)). The editor console shows open questions beside the draft.
+**Open questions travel in the pack.** A cut that no named metric covers is recorded in the findings pack's `open_questions` array (question id, the cut it would need, the nearest metric and the reason no metric covers it), never answered with an estimate; the figure arrives in a later run once a metric exists ([ADR 0005](../adr/0005-rag-never-counts.md), [Data model](../04-data-model.md#model-input-and-output-schemas)). The editor console shows open questions beside the draft.
 
 ## MCP tools granted
 
@@ -276,13 +275,13 @@ The loop is bounded by turns, tool calls, tokens and time; whichever limit is re
 | --- | --- | --- |
 | Explore turns | At most 6 | 36,000 opening, growing at most 4,000 a turn: 36,000 + 40,000 + ... + 56,000 = 276,000 input tokens |
 | Compose calls | 1, plus at most 2 retries after validation errors | 3 × about 40,000 = about 120,000 input tokens |
-| Input tokens per run | 400,000 hard cap | Worst case 276,000 + 120,000 = 396,000, inside CANON's 400,000 |
+| Input tokens per run | 400,000 hard cap | Worst case 276,000 + 120,000 = 396,000, inside the 400,000 cap |
 | Output tokens per run | 30,000 hard cap | 6 × 1,500 + 3 × 7,000 = 30,000 |
 | Tool calls per explore turn | At most 6, run in parallel | Keeps each turn's growth inside 4,000 tokens |
 | Model-initiated tool calls per run | At most 36 | 6 turns × 6 |
 | `search_mentions` per run | At most 18 (code-initiated spike news searches included) | About two searches per driver or spike |
 | Meltwater relay calls per run | At most 2 | Coverage-gap checks only |
-| Cluster naming calls | At most 40 | CANON planning allowance |
+| Cluster naming calls | At most 40 | Planning allowance ([Token economics](../09-token-economics.md)) |
 | Explore deadline | 15 minutes after task start | Leaves the writer and three critic rounds time before the 09:30 MYT checkpoint |
 | Task deadline | 20 minutes after task start | After this the task fails with `deadline_exceeded` |
 
@@ -365,7 +364,7 @@ Code runs the same plan for every run of a cadence, so the template's figures ne
 | `theme_clusters` | none | 1 | Themes |
 | `period_change` | `metric` = `net_sentiment_weighted`, `net_sentiment_unweighted`, `mention_count` (no other params); `aspect_sentiment` with each `aspect`; `net_sentiment_weighted` with each `platform` in `platform_split`; `net_sentiment_weighted` with each `lang` in `gate_langs` | 3 + 6 + one per platform + one per language | "Change" columns |
 
-`low_volume_flag` is not called on its own in the plan, because every split metric already applies it; the model may call it for a drill-down cut. `period_change` params are flat (`{"metric": "aspect_sentiment", "aspect": "quota"}`), so they fit the pack's scalar `params` object. For a watch's first report, `period_change` returns "no previous period" and the change figures carry that flag as their value.
+`low_volume_flag` is not called on its own in the plan, because every split metric already applies it; the model may call it for a drill-down cut. `period_change` params are flat (`{"metric": "aspect_sentiment", "aspect": "allowance"}`), so they fit the pack's scalar `params` object. For a watch's first report, `period_change` returns "no previous period" and the change figures carry that flag as their value.
 
 **Monthly plan:** the weekly plan over the calendar month, with three differences.
 
@@ -466,8 +465,8 @@ A driver explains one shift: what moved, what it is tied to, and what people say
 
 Note rules:
 
-- **No numerals.** A digit standing alone, in a percentage or in a date is rejected by code. Numbers reach the writer only through figure ids; dates only through `event_id` and the spike's `day`. Terms that contain digits as part of a word (for example "RON95") are allowed.
-- **Every comparison rests on a cited figure.** "Mockery is the most common emotion on `pump_process`" needs the `emotion_distribution` figure for that aspect in the driver's figure ids.
+- **No numerals.** A digit standing alone, in a percentage or in a date is rejected by code. Numbers reach the writer only through figure ids; dates only through `event_id` and the spike's `day`. Terms that contain digits as part of a word, such as a fuel grade name, are allowed.
+- **Every comparison rests on a cited figure.** "Mockery is the most common emotion on `access`" needs the `emotion_distribution` figure for that aspect in the driver's figure ids.
 - **Linking words follow the spike outcome.** "Tied to" needs a matched `event_id`; "coincided with news coverage of" needs news mention ids; otherwise "no matched event". "Caused", "because of", "due to", "led to" and "triggered" are never used.
 - **Stance on the policy and stance on the government stay separate.**
 - **No population claims.** The note describes online comment in the sources covered; it never generalises to the public or to voting intention ([R-12](../risk-register.md#legal-and-governance)).
@@ -478,11 +477,11 @@ An illustrative driver and quote, with placeholders where the pack holds ids and
 ```json
 {
   "driver_id": "D02",
-  "aspect": "pump_process",
+  "aspect": "access",
   "figure_ids": ["F031", "F032", "F058"],
   "event_id": "ev-<ULID of the matched rollout event>",
   "quote_ids": ["Q04"],
-  "note": "Sentiment on pump_process turned more negative, tied to the rollout of quota checks at pumps. Comments describe queues and card readers failing; mockery is the most common emotion on this aspect."
+  "note": "Sentiment on access turned more negative, tied to the rollout of eligibility checks at stations. Comments describe queues and card readers failing; mockery is the most common emotion on this aspect."
 }
 ```
 
@@ -492,7 +491,7 @@ An illustrative driver and quote, with placeholders where the pack holds ids and
   "mention_id": "facebook:<post id>",
   "platform": "facebook",
   "lang": "ms",
-  "aspect": "pump_process",
+  "aspect": "access",
   "text": "Bagus la tu, tunggu 3 jam kat pam",
   "translation": "Great, isn't it, waiting 3 hours at the pump",
   "has_media": false
@@ -601,13 +600,14 @@ Assembly, all in code:
 4. **Clusters.** Name, size, share and similarity figures from code; quote ids from the draft; new clusters first.
 5. **Quotes.** `text`, `platform`, `lang`, `has_media` copied from the snapshot by `mention_id`.
 6. **Coverage.** `figure_ids` from `coverage_summary`, `set_aside_share` and the language mix; `gaps` from the snapshot's completeness record; `changes` from this and the previous snapshot's pins and the `period_change` flags.
-7. **Header.** `schema_version` "1", `run_id`, `snapshot_id`, `previous_snapshot_id`, `watch_id`, `period`.
+7. **Open questions.** Each draft entry gets the next `question_id` (`OQ01`, ...) in draft order; `cut`, `nearest_metric` and `reason` are copied unchanged, and the same entries go into the artifact.
+8. **Header.** `schema_version` "1", `run_id`, `snapshot_id`, `previous_snapshot_id`, `watch_id`, `period`.
 
 The assembled pack is about 10,000 tokens, the size the writer's packet is planned around. Its schema is the [findings pack schema](../04-data-model.md#findings-pack), version 1, used exactly as defined there.
 
 ### 9. Validate, save, return
 
-Code runs every check in [Output validation](#output-validation). On failure it sends the compose packet again with the errors, at most twice. On success it calls `save_findings(run_id, pack)`, records the returned version and SHA-256, and completes the task with the artifact. A re-run of the run skips this agent when a valid pack already exists ([Data model](../04-data-model.md#re-runs)).
+Code runs every check in [Output validation](#output-validation). On failure it sends the compose packet again with the errors, at most twice. On success it calls `save_findings(run_id, pack)`, puts the returned `findings_version` in the artifact, and completes the task. A re-run of the run skips this agent when a valid pack already exists ([Data model](../04-data-model.md#re-runs)).
 
 ## Prompt outline
 

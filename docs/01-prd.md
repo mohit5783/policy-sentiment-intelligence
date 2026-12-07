@@ -64,7 +64,7 @@ PSI has one product, the approved report, and one human gate, the editor. Every 
 | Editor | The one human who approves every report and every new or changed watch; not an agent | A checked draft by 10:00 MYT with the critic's notes; approve, edit or send back in the editor console; corrections that carry forward through watch memory |
 | Analysts (people with the SSO role `analyst`; not the analyst agent) | Help the editor read drafts and the evidence behind them | Read access to drafts, findings packs, aggregate metrics and the quoted mentions behind a figure; nothing that identifies a person |
 | Admins | Change watches and manage roles | Watch lifecycle controls that record the editor's approval; role management; the audit log |
-| Gold-set annotators | Two part-time annotators label items independently; a senior adjudicator settles disagreements | Clear label definitions ([Annotation guidelines](08-annotation-guidelines.md)); a queue of editor corrections and low-confidence items; the weekly drift-check sample |
+| Gold-set annotators | Two part-time annotators label Malay and English items independently, two contracted native speakers each label Chinese and Tamil items, and a senior adjudicator settles disagreements | Clear label definitions ([Annotation guidelines](08-annotation-guidelines.md)); a queue of editor corrections and low-confidence items; the weekly drift-check sample |
 | Platform engineer | Runs, releases and repairs PSI | Run status by `run_id`; the ability to re-run a failed run from its snapshot; release-gate results; runbooks; token cost per watch |
 | Counsel, the client and JDN | Approve go-live: counsel signs off the legal review; the client and JDN approve residency in writing | A clear account of what data PSI holds, where it is held, for how long, and how authors are de-identified |
 
@@ -110,10 +110,10 @@ cadence: weekly          # or monthly, set per policy
 languages: [ms, en, zh, ta]
 meltwater_search_id: <saved search id>
 keywords:
-  ms: ["subsidi minyak", "subsidi ron95", "harga minyak", "kuota petrol"]
-  en: ["fuel subsidy", "ron95 subsidy", "petrol subsidy"]
+  ms: ["subsidi minyak", "subsidi bahan api", "harga minyak", "subsidi petrol"]
+  en: ["fuel subsidy", "petrol subsidy", "fuel price"]
 owned_posts: tag:fuel_subsidy   # client posts tagged by its media team
-aspects: [price, quota, eligibility, pump_process, foreigners, fiscal_savings]
+aspects: [price, allowance, eligibility, access, leakage, fiscal_savings]
 report_template: weekly_briefing_v1
 ```
 
@@ -143,7 +143,6 @@ Acceptance criteria:
 - The watch builder's draft is schema-validated before the editor sees it.
 - The watch builder may draft a saved search; the recurring export starts only when the watch becomes `active`.
 - Until the watch builder arrives in Phase 2, a watch config is drafted by hand and passes the same approval.
-
 - Before a new watch's first live report, annotators label 300 comments for its aspects (150 to the few-shot pool, 150 to the held-out set) with the same two-annotator-plus-adjudicator protocol, and the watch's aspect macro-F1 is measured on its own held-out items.
 
 #### FR-2 Edit a watch
@@ -218,7 +217,7 @@ Acceptance criteria:
 
 #### FR-8 Set aside noise before any model
 
-Hygiene scores each new mention for bots, spam, duplicates and coordinated bursts with rules and statistics only. Duplicates, likely bots and off-topic matches are set aside before labelling. On report day hygiene makes a week-wide pass, because coordinated bursts show only across days.
+Hygiene scores each new mention for bots, spam, duplicates and coordinated bursts with rules and statistics only. Duplicates, likely bots and off-topic matches are set aside before labelling. On report day hygiene makes a period-wide pass, because coordinated bursts show only across days.
 
 Acceptance criteria:
 - Hygiene uses no LLM ([ADR 0007](adr/0007-deterministic-orchestrator-and-hygiene.md)).
@@ -247,7 +246,7 @@ Acceptance criteria:
 - There is one classification row per mention per model version; no mention is labelled twice by the same version.
 - Every classifier output is schema-validated before it is written; an invalid output is retried or flagged, never written in part.
 - `stance_policy` and `stance_govt` stay separate in every table and metric.
-- On report day, final-day mentions still in a batch are labelled through the standard API, so every retained mention in the snapshot has a label from the current model version before the analyst starts.
+- On report day, final-day mentions still in a batch are labelled through the standard API, so every retained mention in the snapshot has a label from the current model version before the analyst starts, except any that catch-up cannot finish by 08:00 MYT, which are excluded and stated in the coverage and limits box.
 - Labelling meets the release gate (NFR-1).
 
 #### FR-10 Check labelling drift every week
@@ -291,7 +290,7 @@ Every figure in a report comes from a named metric run over the warehouse for th
 Acceptance criteria:
 - Every figure in the findings pack carries its metric name, parameters and `snapshot_id`.
 - Net sentiment uses the weighting in the [Report specification](#report-specification), and the unweighted figure is reported beside it.
-- The writer receives only the findings pack, the template, the style guide and past approved reports; it never sees raw comments.
+- The writer receives only the findings pack, the template, the style guide, the policy facts and watch memory, and past approved reports; it never sees raw comments.
 
 #### FR-13 Produce the report content
 
@@ -483,7 +482,7 @@ A new model, prompt or glossary replaces the current one only when it meets ever
 | Identifiable quotes | None (hard fail) |
 
 - The gold set holds 1,500 Malaysian comments at launch, stratified by language and aspect: a 1,000-item few-shot pool and a 500-item held-out test set the model never sees. The test set is refreshed quarterly.
-- A new classifier version takes 10% of traffic through Cloud Run traffic splitting, and 100% only after it passes the gate.
+- A new classifier version first labels a seeded 10% of requests as shadow rows alongside the current version, and becomes the labelling version only after it passes the gate.
 - Gemini on Vertex AI is the evaluated fallback, scored on the same gold set; a model change is a config change that must pass the same gate.
 
 Details: [Evaluation plan](07-evaluation-plan.md).
@@ -528,7 +527,7 @@ Details: [Security and threat model](11-security-and-threat-model.md).
 - Running in Singapore is approved in writing by the client and JDN before go-live.
 - Google's Malaysia region was still described as upcoming in November 2026 ([Google Malaysia blog](https://blog.google/intl/en-my/company-news/inside-google/google-investment-malaysia-digital-infrastructure-november-2026/)). PSI moves there when it opens, by redeploy and data copy.
 - If in-country hosting is required earlier, the same design deploys to the AWS Asia Pacific (Malaysia) Region (ap-southeast-5), with Postgres replacing BigQuery ([AWS Malaysia region](https://aws.amazon.com/blogs/aws/now-open-aws-asia-pacific-malaysia-region)).
-- Each model's availability in asia-southeast1 is confirmed at go-live; a model not offered there uses the global endpoint only with the client's written sign-off.
+- Each model's availability in asia-southeast1 is confirmed at go-live; a model not offered there uses the global endpoint only with the client's written sign-off, and only for online calls. Batch labelling cannot use the global endpoint, so the classifier needs a gate-passing model offered in the region.
 
 Details: [Deployment strategy](10-deployment-strategy.md), [ADR 0002](adr/0002-google-cloud-asia-southeast1-via-mygovcloud.md).
 
@@ -599,14 +598,14 @@ PSI cannot go live until the dependencies below are met; the planning assumption
 | D-2 | Meltwater's Malaysian coverage (Facebook, Instagram and TikTok comment text; Malay, Chinese and Tamil outlets) confirmed in writing | Phase 0 gate | Gaps stated in every coverage and limits box |
 | D-3 | Singapore hosting approved in writing by the client and JDN | Phase 0 gate; before go-live | Deploy to the AWS Malaysia region with Postgres replacing BigQuery |
 | D-4 | Counsel's sign-off on the PDPA, residency and retention periods | Phase 1 gate; go-live gate | No go-live |
-| D-5 | Each Claude model available in asia-southeast1 | Go-live, per model | Global endpoint only with the client's written sign-off; otherwise the evaluated Gemini fallback, if it passes the gate |
+| D-5 | Each Claude model available in asia-southeast1 | Go-live, per model | Global endpoint for online calls only, with the client's written sign-off; batch labelling needs a model offered in the region; otherwise the evaluated Gemini fallback, if it passes the gate |
 | D-6 | Hosting bought through the MyGovCloud Cloud Framework Agreement, extended a third time in July 2026 ([JDN notice](https://mygovcloudcfa.jdn.gov.my/wp-content/uploads/2026/07/20260706_BPeD_Surat-Pemakluman_kpd_Agensi_Pelanjutan_CFA_Kali_Ke3.pdf)) | Phase 0 | Procurement route revisited ([ADR 0002](adr/0002-google-cloud-asia-southeast1-via-mygovcloud.md)) |
 | D-7 | Access to the Meta Graph API, YouTube Data API, X owned reads and X API Enterprise under each platform's terms | Before each source is collected | Source missing; stated as a gap |
 | D-8 | The client's media team tags its own posts for each watch | Each watch's activation | Owned-account split empty; stated in coverage and limits |
 | A-1 | 100,000 mentions a week per watch (sensitivity: 25,000 and 400,000) | Replaced by Meltwater volumes in Phase 0 | Costs recomputed |
 | A-2 | Pre-filter removes 20% of mentions before labelling | Measured in Phase 1 | Costs recomputed |
 | A-3 | Infrastructure within US$1,000 a month for up to three watches | Confirmed in Phase 0 | Costs recomputed |
-| A-4 | Two part-time annotators and a senior adjudicator available to build the 1,500-item gold set | Phase 1 | No release gate, so no first report |
+| A-4 | Two part-time annotators, contracted Chinese and Tamil annotators (two per language) and a senior adjudicator available to build the 1,500-item gold set | Phase 1 | No release gate, so no first report |
 
 ## Release plan
 

@@ -195,7 +195,7 @@ Hygiene's service account holds five grants on two servers ([Architecture](../03
 
 | Server | Tool | Access | Used for |
 | --- | --- | --- | --- |
-| `warehouse` | `query_mentions(watch, period, filters)` | Read | Mentions to score, with `text`, `parent_title`, `published_at`, `platform`, `source`, `kind`, `lang`, `is_owned`, `author_hash` and `author_signals` (hygiene is the only agent that receives `author_signals`); lookback windows; the newest hygiene row per mention for the period pass; for a replay, the pinned label score of a sealed snapshot's mentions |
+| `warehouse` | `query_mentions(watch, period, filters)` | Read | Mentions to score, with `text`, `parent_title`, `published_at`, `platform`, `source`, `kind`, `lang`, `is_owned`, `author_hash` and `author_signals` (hygiene is the only agent that receives `author_signals`); lookback windows; the newest hygiene row per mention of a named version (`latest_hygiene`), for the period pass; for a replay, each mention's label score in a sealed snapshot (`sentiment_score`). All through the `scoring` view ([MCP tools](../05-mcp-tools.md#query_mentions)) |
 | `warehouse` | `get_snapshot(run_id)` | Read | Period, `ingest_hwm`, pinned `hygiene_version`, and whether the snapshot is already sealed |
 | `warehouse` | `run_metric(name, params)` | Read | Replay baseline only: `set_aside_share` and `net_sentiment_weighted` of sealed snapshots |
 | `warehouse` | `write_hygiene(batch)` | Write, sole owner | Rows into `psi.hygiene_flags` |
@@ -358,7 +358,7 @@ Mention B shows the limit ADR 0007 names: an aged account taking part in a copy-
 
 ### 9. Validate and write
 
-Rows go through [Output validation](#output-validation), then to `write_hygiene(batch)` in batches of up to 5,000 rows, each row carrying `watch_id`, `mention_id`, `published_at`, `hygiene_version`, `pass`, `bot_score`, `set_aside`, `set_aside_reason`, `flags`, `burst_id` and `run_id`; `computed_at` is set at commit ([Data model](../04-data-model.md#hygiene_flags)). The task returns its artifact only after the last batch commits.
+Rows go through [Output validation](#output-validation), then to `write_hygiene(batch)` in batches of up to 1,000 rows. Each batch names the watch, `hygiene_version` and `pass`; each row carries `mention_id`, `published_at`, `bot_score`, `set_aside`, `set_aside_reason`, `flags` and `burst_id`; the server takes `run_id` from the call and sets `computed_at` at commit ([MCP tools](../05-mcp-tools.md#write_hygiene)) ([Data model](../04-data-model.md#hygiene_flags)). The task returns its artifact only after the last batch commits.
 
 ### The period pass
 
@@ -463,7 +463,7 @@ Drift alarms, all to the platform engineer:
 - **No attribution.** `burst_id` groups mentions; reports state shares and counts of coordinated activity and never claim who ran a campaign.
 - **No model, no injection path.** Comment text is hashed, shingled and compared, never interpreted, so an instruction inside a comment has nothing to act on ([R-20](../risk-register.md)).
 - **Least privilege.** Grants on `warehouse` (four tools) and `policy-kb` (`get_policy`) only; no Vertex AI role; no credentials.
-- **Published values are starting values.** This repository shows the design and its starting values; the tuned rule file lives in the private codebase, so the thresholds an adversary would aim under are not published.
+- **Published values are starting values.** This repository shows the design and its starting values; the rule file tuned in Phase 1 will live in the private codebase, so the thresholds an adversary would aim under are not published.
 
 ## Testing
 

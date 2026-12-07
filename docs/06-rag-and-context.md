@@ -25,7 +25,7 @@ In PSI, retrieval explains and quotes; it never counts. Every figure in a report
 | Use | Caller | Tool | What it returns |
 | --- | --- | --- | --- |
 | Few-shot examples | Classifier | `search_examples` | The 30 gold-set pool items nearest in meaning to one 50-item request, with their adjudicated labels |
-| Evidence | Analyst (critic for checks) | `search_mentions` | Up to 10 retained mentions for a question such as "why did quota sentiment fall this week", as candidates for drivers and quotes |
+| Evidence | Analyst (critic for checks) | `search_mentions` | Up to 10 retained mentions for a question such as "why did allowance sentiment fall this week", as candidates for drivers and quotes |
 | Grounding | Analyst, writer, critic | `search_policy`, `search_reports` | Policy clauses as known at the snapshot, and sections of earlier approved reports |
 
 Retrieval never produces a number that appears in a report. A share, a count or a change in sentiment always comes from `run_metric` over the snapshot. A retrieved comment can illustrate a figure; it can never be the figure.
@@ -50,7 +50,7 @@ Every corpus lives in the `vectors` schema of the Cloud SQL `psi` database, with
 
 | Content | Table | Unit of retrieval | Embedded text | Metadata used by filters |
 | --- | --- | --- | --- | --- |
-| Comments and short posts | `vectors.mention_vectors` | One mention, one vector; no chunking | `passage: Post: <parent post headline> \| Comment: <text>` | `watch_id`, `published_at`, `lang`, `platform`, aspects, sentiment label, `bot_score`, set-aside flag, `embedding_model` |
+| Comments and short posts | `vectors.mention_vectors` | One mention, one vector; no chunking | `passage: Post: <parent post headline> \| Comment: <text>` | `watch_id`, `published_at`, `lang`, `platform`, aspects, `bot_score`, set-aside flag, `embedding_model` |
 | News articles and long posts | `vectors.mention_vectors` | Paragraph-aligned chunks of 300 to 450 tokens with 50-token overlap; ids `<platform>:<post id>#<n>` | `passage: <headline> \| <chunk text>` | As above, plus `parent_id` |
 | Policy documents | `vectors.policy_chunks` | One clause or section | `passage: <document title> \| <section heading> \| <clause text>` | `watch_id`, policy version, effective date, superseded date |
 | Policy events | Not embedded | Structured rows in the `policy` schema | None | Read through `get_events`, by date |
@@ -61,7 +61,7 @@ Rules that hold for every corpus:
 
 - **Parent context in the passage.** A reply such as "Setuju!" means nothing alone, so a comment is embedded with its parent post's headline. This is the single largest influence on retrieval quality for comments.
 - **The 512-token limit.** multilingual-e5-large reads at most 512 tokens ([multilingual-e5-large](https://huggingface.co/intfloat/multilingual-e5-large)). Lengths are counted with the model's own tokeniser, never estimated from characters. A comment whose full `passage:` string would exceed 512 tokens is chunked under the long-post rule rather than silently cut.
-- **Events are rows, not passages.** "When did the quota change?" is a dated fact, so it is answered by `get_events`, not by similarity search.
+- **Events are rows, not passages.** "When did the allowance change?" is a dated fact, so it is answered by `get_events`, not by similarity search.
 - **Held-out items never enter the pool.** `vectors.gold_examples` accepts only few-shot pool items, enforced by a composite foreign key and a `CHECK (split = 'pool')` constraint ([Data model](04-data-model.md#vectorsgold_examples)). A held-out item cannot become an example, so the release gate is never measured on items the model has seen.
 - **No identities.** `author_hash` sits on mention rows only so that the retrieval server can spread results across accounts; it is never returned by any tool.
 
@@ -111,23 +111,23 @@ Notice that the filter applies to both arms before any ranking, so no candidate 
    A document missing from one arm contributes nothing from that arm. The constant 60 is the conventional value for reciprocal rank fusion. The top 50 by fused score go forward; ties break by `mention_id` (or chunk id) so the order is deterministic.
 5. **Rerank.** bge-reranker-v2-m3, a multilingual cross-encoder, scores each of the 50 against the query text ([bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3)). If the reranker fails, the call fails with `RERANKER_UNAVAILABLE` and the caller's retry rules apply; there is no silent fallback to unreranked results.
 6. **Spread.** For mentions, the server walks the reranked list in order and skips any result whose `author_hash` already has two results, until `k` results are kept. One loud account cannot fill the evidence. The hash is used inside the server and never returned.
-7. **Return.** At most 10 results, each with its rank, id, platform, language, date, labels and text, and the model versions used. No author fields leave the server.
+7. **Return.** At most 10 results, each with its rank, id, platform, language, date, aspects and text, and the model versions used. No author fields leave the server.
 
 ### An illustrative query
 
 Everything in this example is invented to show the mechanics; no real comment or figure is used.
 
-The analyst is explaining a fall in quota sentiment in the `fuel_subsidy` watch and calls `search_mentions` with text "complaints that the monthly quota runs out too early", the period, aspect `quota`, and k = 10.
+The analyst is explaining a fall in allowance sentiment in the `fuel_subsidy` watch and calls `search_mentions` with text "complaints that the subsidy allowance runs out too early", the period, aspect `allowance`, and k = 10.
 
 | Step | What happens |
 | --- | --- |
-| Filter | Mentions of `fuel_subsidy` in the period, labelled with aspect `quota`, `bot_score` below 0.5, not set aside, embedded with the snapshot's model |
-| Vector arm | Finds paraphrases such as an invented Manglish comment, "kuota habis before end of month, then how", that shares no keyword with the query |
-| Full-text arm | Finds exact terms such as an invented Malay comment containing "kuota" and "habis awal" |
+| Filter | Mentions of `fuel_subsidy` in the period, labelled with aspect `allowance`, `bot_score` below 0.5, not set aside, embedded with the snapshot's model |
+| Vector arm | Finds paraphrases such as an invented Manglish comment, "subsidi habis before end of month, then how", that shares no keyword with the query |
+| Full-text arm | Finds exact terms such as an invented Malay comment containing "subsidi" and "habis awal" |
 | Fusion | A comment found by both arms rises to the top; one found by only one arm keeps a lower fused score |
-| Rerank | Puts the comments that actually complain about the quota running out above comments that merely mention the quota |
+| Rerank | Puts the comments that actually complain about the allowance running out above comments that merely mention the allowance |
 | Spread | An account that posted the same complaint five times contributes two results at most |
-| Return | Ten comments the analyst can use as quote candidates for the quota driver; the figure that the driver explains still comes from `aspect_sentiment` |
+| Return | Ten comments the analyst can use as quote candidates for the allowance driver; the figure that the driver explains still comes from `aspect_sentiment` |
 
 ## Few-shot examples for the classifier
 
@@ -136,7 +136,7 @@ The analyst is explaining a fall in quota sentiment in the `fuel_subsidy` watch 
 - **Query without text.** The server averages the stored embeddings of the request's mentions and uses that mean as the query vector, so no comment text crosses the call.
 - **Pool only, same watch.** It searches `vectors.gold_examples` for the request's watch only, with exact distances: the pool is small (1,000 items at launch, plus 150 pool items per later watch), so an exact scan is fast and deterministic. Ties break by `gold_item_id`.
 - **Fixed size.** k = 30 at about 130 tokens per example, about 3,900 tokens per request ([Token economics](09-token-economics.md)).
-- **Why nearest, not random.** Requests are grouped by language and then by parent post, so one request tends to share a topic. A batch about pump queues gets labelled pump-queue comments, and sarcasm, which depends on context, is learned from real cases of the same kind rather than from a generic list.
+- **Why nearest, not random.** Requests are grouped by language and then by parent post, so one request tends to share a topic. A batch about station queues gets labelled station-queue comments, and sarcasm, which depends on context, is learned from real cases of the same kind rather than from a generic list.
 - **Missing embeddings.** If a mention in the request has no vector under the pinned model, the server reports it with `MISSING_EMBEDDING`; the classifier drops it from the request and it joins the next day's selection.
 
 ## Context packets
@@ -170,7 +170,7 @@ The watch builder works on demand, once per new watch, and its packet is describ
 
 ## Watch memory
 
-Watch memory is a short, versioned log per watch of decisions and the editor's standing corrections, for example "comments about queue length at the pump belong to `pump_process`, not `quota`" (illustrative).
+Watch memory is a short, versioned log per watch of decisions and the editor's standing corrections, for example "comments about queue length at the station belong to `access`, not `allowance`" (illustrative).
 
 | Question | Answer |
 | --- | --- |

@@ -4,7 +4,7 @@
 
 Policy Sentiment Intelligence (PSI) is an agent-based system that turns public reaction to a government policy into a weekly or monthly sentiment report for a Malaysian public-sector client. It reads every public mention of a policy from licensed and official sources, labels each one in Malay, English, Chinese and Tamil, computes every figure in code, and drafts a briefing that a human editor approves before anything reaches the client.
 
-This repository is the complete design: product requirements, system design, architecture, data model, agent and tool contracts, evaluation, economics, deployment and operations. The implementation is in progress in a private codebase, and the reports PSI produces belong to the client, so neither source code nor sample reports are published here. Every accuracy figure in these documents is an acceptance target, and every cost is a planning figure; none is a measured result.
+This repository is the complete design: product requirements, system design, architecture, data model, agent and tool contracts, evaluation, economics, deployment and operations. The implementation is in progress in a private codebase, and the reports PSI will produce belong to the client, so neither source code nor sample reports are published here. Every accuracy figure in these documents is an acceptance target, and every cost is a planning figure; none is a measured result.
 
 ## Contents
 
@@ -19,7 +19,7 @@ This repository is the complete design: product requirements, system design, arc
 
 ## The system at a glance
 
-PSI has four layers. Code collects and stores data; MCP servers are the only way any agent reads or writes it; seven agents talk to each other over A2A, with a deterministic orchestrator at the hub; and one human editor approves every report.
+PSI has four layers. Code collects and stores data; MCP servers are how agents read and write it; a deterministic orchestrator hands every task to six specialist agents over A2A; and one human editor approves every report.
 
 ```mermaid
 flowchart TB
@@ -58,11 +58,11 @@ flowchart TB
     ED -- "approved PDF" --> CLIENT
 ```
 
-Notice that the orchestrator is the only agent that calls other agents, that no agent touches storage except through an MCP tool, and that nothing reaches the client without the editor.
+Notice that the orchestrator is the only agent that calls other agents, that agents reach mention, label and report data only through MCP tools, and that nothing reaches the client without the editor.
 
 | Agent | What it does | Model |
 | --- | --- | --- |
-| [Orchestrator](docs/agents/orchestrator.md) | Opens runs, freezes snapshots, dispatches tasks, retries once, escalates to people | None: deterministic code on Cloud Run and Cloud Workflows |
+| [Orchestrator](docs/agents/orchestrator.md) | Opens runs, freezes snapshots, dispatches tasks, retries a failed task once, escalates to people | None: deterministic code on Cloud Run and Cloud Workflows |
 | [Watch builder](docs/agents/watch-builder.md) | Drafts a new watch (keywords, sources, aspects) for the editor to approve | Claude Opus 5.5 |
 | [Hygiene](docs/agents/hygiene.md) | Sets aside duplicates, likely bots and off-topic mentions, with a reason | None: rules in code |
 | [Classifier](docs/agents/classifier.md) | Labels sentiment, aspects, stance, emotion and sarcasm, 50 mentions per batch request | Claude Haiku 5.5 |
@@ -104,7 +104,7 @@ All figures are targets or planning figures, set before go-live.
 | Languages | Malay, English, Chinese, Tamil | Including Manglish code-switching, slang and sarcasm |
 | Model cost per watch | About US$6.25 a week | US$2.37 labelling plus US$3.89 report crew, at 100,000 mentions a week ([Token economics](docs/09-token-economics.md)) |
 | Model cost per watch per month | About US$27.10 (RM 111) | At the same planning volume |
-| Running cost against a manual team | About RM 34,200 against RM 302,400 a month | One watch, staff included; a manual team would need about 56 people |
+| Running cost against a manual team | About RM 34,200 against RM 302,400 a month | One watch, staff included; a manual team would need about 56 people. The AI figure excludes a small per-item cost for Chinese and Tamil annotation |
 | Gold set | 1,500 items | 1,000 for few-shot examples, 500 held out for the release gate ([Evaluation plan](docs/07-evaluation-plan.md)) |
 | Aspect macro-F1 | 0.80 or higher | On every active watch's held-out set |
 | Sarcasm recall | 0.70 or higher | Precision reported beside it |

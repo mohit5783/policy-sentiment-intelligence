@@ -126,7 +126,7 @@ How Malaysia's Personal Data Protection Act applies to the vendor operating PSI 
 | --- | --- | --- |
 | Editor | SSO through Identity-Aware Proxy | Read drafts and findings; approve, edit or send back reports; approve watches; mark standing corrections; read a quoted mention by `mention_id` |
 | Analyst (person) | SSO through Identity-Aware Proxy | Read drafts, findings and aggregate metrics; read a quoted mention by `mention_id` |
-| Admin | SSO through Identity-Aware Proxy | Create, edit, pause and retire watches; manage roles |
+| Admin | SSO through Identity-Aware Proxy | Create, edit, pause and retire watches; manage roles; read drafts, findings packs and aggregate metrics, but not quoted mentions |
 | Annotator | SSO through Identity-Aware Proxy | Label items in the labelling queue; never sees `author_hash` |
 | Services | Their own Cloud Run service accounts | Only the MCP tools, tables and secrets in their row of the access matrix ([MCP tools](05-mcp-tools.md)) |
 | Platform engineer | SSO, with time-bound, logged grants for production data | Operate the platform; no standing read of production text |

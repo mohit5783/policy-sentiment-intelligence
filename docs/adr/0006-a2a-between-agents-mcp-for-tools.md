@@ -93,7 +93,7 @@ flowchart LR
   ORC -.-> RP
 ```
 
-Notice that every solid A2A arrow starts at the orchestrator, and no agent reaches a store except along a dotted MCP arrow.
+Notice that every solid A2A arrow starts at the orchestrator, and no agent reaches mention, label or report data except along a dotted MCP arrow. The two bounded exceptions, the orchestrator's own `ops` control tables and the classifier's `psi_staging` dataset, are in [Architecture](../03-architecture.md#structural-rules).
 
 ## Alternatives considered
 

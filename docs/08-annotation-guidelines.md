@@ -179,10 +179,10 @@ For example, `S −0.5 · A access −0.5 · SP oppose · SG none · E mockery �
 | 1 | Akhirnya subsidi untuk yang betul-betul perlu. Terbaik! | S +1.0 · A eligibility +1.0 · SP support · SG none · E approval · X no | Sincere "terbaik" with "betul-betul" and "!": intensity cues (SEN-3). Nothing in the item contradicts the praise, so no sarcasm. |
 | 2 | Ok la, at least the rich no longer get cheap petrol. | S +0.5 · A eligibility +0.5 · SP support · SG none · E approval · X no | Clear but measured ("ok la", "at least"). |
 | 3 | Dah isi minyak pagi tadi, harga sama macam biasa. ("Filled up this morning, same price as usual.") | S 0 · A price 0 · SP none · SG none · E none · X no | A report of fact with no feeling (SEN-2). The aspect is still ticked. |
-| 4 | Subsidi yang dapat tak cukup untuk orang yang kerja jauh macam saya. ("The subsidy I get isn't enough for people who work far away like me.") | S −0.5 · A allowance −0.5 · SP oppose · SG none · E none · X no | A plain complaint: negative, no intensity cue. |
+| 4 | Subsidi yang saya dapat tak cukup untuk orang yang kerja jauh macam saya. ("The subsidy I get isn't enough for people who work far away like me.") | S −0.5 · A allowance −0.5 · SP oppose · SG none · E none · X no | A plain complaint: negative, no intensity cue. |
 | 5 | Dasar paling teruk pernah ada. Rakyat kecil yang merana. ("Worst policy ever. Ordinary people are the ones who suffer.") | S −1.0 · A none · SP oppose · SG none · E anger · X no | Superlative plus a claim of harm (SEN-3). |
 | 6 | It hurts my wallet, but honestly it's the right thing to do. | S +0.5 · A price −0.5 · SP support · SG none · E approval · X no | Main point after "but" is positive (SEN-4); the price aspect keeps its own negative anchor. |
-| 7 | I support it, but worried the allowance won't last my family the month. | S −0.5 · A allowance −0.5 · SP support · SG none · E worry · X no | Main point is worry, so negative; stance stays `support` (SEN-6). |
+| 7 | I support it, but worried the allowance won't be enough for my family. | S −0.5 · A allowance −0.5 · SP support · SG none · E worry · X no | Main point is worry, so negative; stance stays `support` (SEN-6). |
 | 8 | @user kau ni bodoh ke? Baca la syarat dulu. ("Are you stupid? Read the conditions first.") | S 0 · A eligibility 0 · SP none · SG none · E none · X no | The insult is aimed at another commenter (SEN-5). It mentions the conditions but expresses no feeling about them. |
 | 9 | 补贴给真正需要的人，这个做法很合理。 "Giving the subsidy to people who really need it is a very reasonable approach." | S +0.5 · A eligibility +0.5 · SP support · SG none · E approval · X no | 很 ("very") is usually a plain link before an adjective in Chinese, not an intensifier; score +0.5. |
 | 10 | 油价又涨了，我们普通人怎么活？ "Fuel price has gone up again; how are ordinary people like us supposed to live?" | S −0.5 · A price −0.5 · SP oppose · SG none · E worry · X no | Rhetorical question carrying a complaint about coping. |
@@ -206,15 +206,15 @@ For example, `S −0.5 · A access −0.5 · SP oppose · SG none · E mockery �
 | Aspect | Covers | Does not cover (goes to) |
 | --- | --- | --- |
 | `price` | The price paid per litre, subsidised or unsubsidised; price changes; the cost of fuel to households and businesses, and price rises the author ties to the fuel price | How much subsidised support a person receives (`allowance`); who gets the subsidised price (`eligibility`) |
-| `allowance` | How much subsidised support each person or vehicle receives; whether it is enough; what happens when it runs out | The price paid once it runs out, when the item complains about that price (`price`, as well) |
+| `allowance` | How much subsidised support each household receives; whether it is enough; what happens when it runs out | The price paid once it runs out, when the item complains about that price (`price`, as well) |
 | `eligibility` | Who qualifies and who does not (income, vehicle type, occupation); targeting the subsidy at those in need; the rules that decide it | Registering, verifying and claiming the subsidy in practice (`access`) |
-| `access` | Getting the subsidy in practice: registering, verifying, cards or apps, paying at the station, queues, waiting time, systems going down, station staff | Whether a person qualifies at all (`eligibility`) |
+| `access` | Getting the subsidy in practice: registering, claiming, apps and websites, queues, waiting time, systems going down | Whether a person qualifies at all (`eligibility`) |
 | `leakage` | Subsidised fuel going to people or uses it is not meant for: smuggling, resale, misuse by businesses; enforcement of these rules | People who simply do not qualify (`eligibility`) |
 | `fiscal_savings` | Money the government saves or spends: the size of the savings, where they go, the budget and debt, public money lost to leakage | Prices paid by households (`price`); leakage itself, unless the item talks about the money (`leakage`) |
 
 Each new watch gets an aspect definitions table in this same format, drafted by the watch builder, refined by the senior adjudicator and approved by the editor with the watch.
 
-**Boundary notes.** Refused at the station because you do not qualify: `eligibility`. Refused at the station because the card, app or system failed: `access`. A registration website that keeps failing: `access`. Subsidised fuel smuggled or resold: `leakage`; the public money lost to it: `fiscal_savings` as well, only if the item talks about the money.
+**Boundary notes.** Turned down because you do not qualify: `eligibility`. Turned down because the app or system failed: `access`. A registration website that keeps failing: `access`. Subsidised fuel smuggled or resold: `leakage`; the public money lost to it: `fiscal_savings` as well, only if the item talks about the money.
 
 **Illustrative examples.**
 
@@ -223,12 +223,12 @@ Each new watch gets an aspect definitions table in this same format, drafted by 
 | 11 | Harga seliter naik, semua barang lain pun naik sekali. ("Price per litre goes up, everything else goes up with it.") | S −0.5 · A price −0.5 · SP oppose · SG none · E none · X no | Knock-on price rises tied to fuel are `price`. |
 | 12 | Can someone explain how the allowance works for people with two cars? | S 0 · A allowance 0 · SP none · SG none · E none · X no | Genuine question: aspect ticked at 0 (ASP-3). |
 | 13 | Pelajar universiti pun tak layak? Habis kami nak naik apa? ("University students don't qualify either? Then what are we supposed to ride?") | S −0.5 · A eligibility −0.5 · SP oppose · SG none · E worry · X no | Who qualifies is `eligibility`; the rhetorical question complains. |
-| 14 | Nak sahkan kelayakan kat stesen pun boleh hang setengah jam. ("Even verifying eligibility at the station can hang for half an hour.") | S −0.5 · A access −0.5 · SP oppose · SG none · E none · X no | A check at the point of purchase is `access`. |
+| 14 | Nak daftar dalam app pun boleh hang setengah jam. ("Even registering in the app can hang for half an hour.") | S −0.5 · A access −0.5 · SP oppose · SG none · E none · X no | Registering to claim the subsidy is `access`. |
 | 15 | Bagus, sekarang susah sikit nak seludup minyak murah. ("Good, now it's a bit harder to smuggle cheap fuel.") | S +0.5 · A leakage +0.5 · SP support · SG none · E approval · X no | ASP-5: positive about how the policy handles this facet. |
 | 16 | Penyeludup tetap lepas, yang susah orang biasa juga. ("The smugglers still get away; it's ordinary people who have the hard time.") | S −0.5 · A leakage −0.5 · SP oppose · SG none · E none · X no | Same aspect as #15, opposite view. A complaint with no anger cue, so `none`. |
 | 17 | Kerajaan jimat banyak, tapi duit tu pergi mana? Rakyat tak nampak pun. ("The government saves a lot, but where does the money go? The people don't see it.") | S −0.5 · A fiscal_savings −0.5 · SP none · SG oppose · E anger · X no | The money is `fiscal_savings`; the accusation names the government. |
 | 18 | Removing blanket subsidies frees up money for schools and hospitals. Long overdue. | S +0.5 · A fiscal_savings +0.5 · SP support · SG none · E approval · X no | Where savings go is `fiscal_savings`. |
-| 19 | Targeted subsidy ok lah, but the amount so little and the app always hang at the station. | S −0.5 · A eligibility +0.5, allowance −0.5, access −0.5 · SP mixed · SG none · E none · X no | Three aspects, each with its own anchor (ASP-4). |
+| 19 | Targeted subsidy ok lah, but the amount so little and the app always hang. | S −0.5 · A eligibility +0.5, allowance −0.5, access −0.5 · SP mixed · SG none · E none · X no | Three aspects, each with its own anchor (ASP-4). |
 | 20 | Dasar ni memang menyusahkan. ("This policy really is a burden.") | S −0.5 · A none · SP oppose · SG none · E none · X no | General judgement, no facet named. |
 | 21 | H: "Subsidised price limited to eligible households from next month" · Setuju. | S +0.5 · A eligibility +0.5 · SP support · SG none · E approval · X no | ASP-2: one-aspect headline evaluated as a whole. |
 | 22 | H: "New allowance and eligibility rules announced" · Setuju. | S +0.5 · A none · SP support · SG none · E approval · X no | ASP-2: headline covers two aspects, so **No aspect**. |
@@ -268,7 +268,7 @@ Each new watch gets an aspect definitions table in this same format, drafted by 
 | 28 | Kerajaan ni cakap lain, buat lain. ("This government says one thing and does another.") | S −0.5 · A none · SP none · SG oppose · E anger · X no | Judges the government only; no position on the policy (STA-2). |
 | 29 | The allowance works fine for me, no complaints. | S +0.5 · A allowance +0.5 · SP support · SG none · E approval · X no | Judges the policy only. |
 | 30 | Bagus untuk bajet negara, tapi orang kampung yang kena. ("Good for the national budget, but village folk take the hit.") | S −0.5 · A fiscal_savings +0.5, price −0.5 · SP mixed · SG none · E none · X no | Explicit support and explicit criticism of the same policy (STA-5). |
-| 31 | Takut tak cukup minyak hujung bulan ni. ("Afraid I won't have enough fuel at the end of this month.") | S −0.5 · A allowance −0.5 · SP none · SG none · E worry · X no | Worry alone is not a stance (STA-4). |
+| 31 | Takut subsidi tak cukup untuk keluarga saya. ("Afraid the subsidy won't be enough for my family.") | S −0.5 · A allowance −0.5 · SP none · SG none · E worry · X no | Worry alone is not a stance (STA-4). |
 | 32 | 政策本身没问题，但政府执行得一塌糊涂。 "The policy itself is fine, but the government's execution is a total mess." | S −0.5 · A none · SP support · SG oppose · E anger · X no | The author names both targets and gives each a different position. |
 | 33 | அரசாங்கம் சொல்வது ஒன்று, செய்வது ஒன்று. "The government says one thing and does another." | S −0.5 · A none · SP none · SG oppose · E anger · X no | As #28, in Tamil. |
 
@@ -303,7 +303,7 @@ Each new watch gets an aspect definitions table in this same format, drafted by 
 | 35 | Macam mana nak hantar anak ke sekolah kalau subsidi habis? ("How am I supposed to take my kids to school if the subsidy runs out?") | S −0.5 · A allowance −0.5 · SP none · SG none · E worry · X no | Coping, looking ahead, no blame. |
 | 36 | Lega, rupanya saya layak. Ingatkan tak dapat. ("Relieved, turns out I qualify. I thought I wouldn't.") | S +0.5 · A eligibility +0.5 · SP none · SG none · E relief · X no | Own situation, no judgement of the policy (STA-4). |
 | 37 | Fair system. Those who need it get it. | S +0.5 · A eligibility +0.5 · SP support · SG none · E approval · X no | Judges the policy good. |
-| 38 | Badut betul. Had subsidi konon, tapi sistem sendiri tak jalan. ("Real clowns. A subsidy 'limit', supposedly, but their own system doesn't work.") | S −1.0 · A allowance −0.5, access −1.0 · SP oppose · SG oppose · E mockery · X no | Direct ridicule, not inverted meaning, so no sarcasm. "Their own system" plainly means the government. |
+| 38 | Badut betul. Konon ada had subsidi, tapi sistem sendiri tak jalan. ("Real clowns. Supposedly there's a subsidy limit, but their own system doesn't work.") | S −1.0 · A allowance −0.5, access −1.0 · SP oppose · SG oppose · E mockery · X no | Direct ridicule, not inverted meaning, so no sarcasm. "Their own system" plainly means the government. |
 | 39 | Geram dengan sistem ni, dan risau bulan depan lagi teruk. ("Annoyed with this system, and worried next month will be worse.") | S −0.5 · A none · SP oppose · SG none · E worry · X no | Two emotions; the closing clause carries worry (EMO-4). |
 | 40 | Bagus, sekarang kena bangun pukul 5 pagi semata-mata nak beratur isi minyak. ("Great, now I have to get up at 5 a.m. just to queue for fuel.") | S −0.5 · A access −0.5 · SP oppose · SG none · E anger · X yes | Sarcastic "bagus", but it voices the author's own frustration rather than ridiculing anyone (EMO-3). |
 
@@ -360,11 +360,11 @@ Each rule below is copied into the classifier's prefix. Apply the field rules ab
 
 | # | Item | Labels | Why |
 | --- | --- | --- | --- |
-| 50 | Honestly I support subsidi ni, tapi kenapa la nak kena sahkan dalam app setiap kali isi minyak, leceh gila. ("…but why do I have to verify in the app every time I fill up, such a hassle.") | S −0.5 · A eligibility +0.5, access −1.0 · SP mixed · SG none · E anger · X no | Main point after "tapi" is negative; "leceh gila" is a frustration cue and an intensity cue for that aspect. |
+| 50 | Honestly I support subsidi untuk yang layak ni, tapi kenapa la nak kena sahkan dalam app setiap kali nak tebus, leceh gila. ("Honestly I support this subsidy for those who qualify, but why do I have to verify in the app every time I claim it, such a hassle.") | S −0.5 · A eligibility +0.5, access −1.0 · SP mixed · SG none · E anger · X no | Main point after "tapi" is negative; "leceh gila" is a frustration cue and an intensity cue for that aspect. |
 | 51 | Allowance so little one, how to cukup leh? ("The allowance is so small, how is it supposed to be enough?") | S −0.5 · A allowance −0.5 · SP oppose · SG none · E none · X no | Manglish with a Malay word and a Chinese-derived particle; rhetorical question (HC-2). |
 | 52 | Kalau kereta atas nama isteri, saya boleh guna subsidi dia tak? ("If the car is in my wife's name, can I use her subsidy?") | S 0 · A allowance 0, eligibility 0 · SP none · SG none · E none · X no | Genuine question (HC-2). |
 | 53 | So the rich get nothing and the poor get an allowance that runs out in two weeks. Who exactly benefits? | S −0.5 · A eligibility −0.5, allowance −0.5 · SP oppose · SG none · E anger · X no | Rhetorical and accusatory (HC-2). |
-| 54 | News chunk: The ministry said eligible buyers will pay the subsidised price after verifying their eligibility at the station. | S 0 · A eligibility 0, access 0 · SP none · SG none · E none · X no | Factual report (HC-3). |
+| 54 | News chunk: The ministry said eligible buyers will receive the subsidy after registering online. | S 0 · A eligibility 0, access 0 · SP none · SG none · E none · X no | Factual report (HC-3). |
 | 55 | News chunk: Some motorists told reporters the queues on the first day were frustrating. | S 0 · A access 0 · SP none · SG none · E none · X no | Quoted opinion is not the publisher's own (HC-3). |
 | 56 | Post by a news page: Rakyat menderita, harga minyak terus melambung. ("People suffer as fuel prices keep soaring.") | S −0.5 · A price −0.5 · SP none · SG none · E none · X no | The author's own loaded words set sentiment; no judgement of the policy, so no stance (HC-3). |
 | 57 | Opinion column chunk: This targeted approach finally puts fairness ahead of habit, and the savings leave room for better public transport. | S +0.5 · A eligibility +0.5, fiscal_savings +0.5 · SP support · SG none · E approval · X no | Opinion pieces are labelled like comments (HC-3). |
@@ -511,8 +511,8 @@ Mozetič et al. use alpha above 0.4 as the rule of thumb for inter-annotator agr
 | Step | Rule |
 | --- | --- |
 | Measure | Each week, per language, once at least 100 double-labelled items exist under the current major guideline version: alpha on sentiment, `stance_policy` and `stance_govt`. Aspects, emotion and sarcasm agreement are reported beside them. |
-| Below 0.4 | That language's ceiling is not used as a gate. The adjudicator reviews its disagreements, the guidelines are revised, and both annotators relabel that language's items labelled since the last passing check, under the new version. |
-| Still below 0.4 | Escalate to the development lead: retrain or replace an annotator; for Chinese or Tamil, contract another native speaker. |
+| At or below 0.4 | That language's ceiling is not used as a gate. The adjudicator reviews its disagreements, the guidelines are revised, and both annotators relabel that language's items labelled since the last passing check, under the new version. |
+| Still at or below 0.4 | Escalate to the development lead: retrain or replace an annotator; for Chinese or Tamil, contract another native speaker. |
 | Risk | [R-16](risk-register.md) (low human ceiling) and [R-15](risk-register.md) (classifier below the ceiling in Tamil or Chinese) |
 
 A low ceiling is a risk, not a comfort: it would let a weak classifier pass the gate. Disagreement itself is normal; three trusted crowd workers agreed on sentiment for 69–73% of tweets in one published study ([arXiv 1801.05802](https://arxiv.org/pdf/1801.05802)).
@@ -527,7 +527,7 @@ Every label carries the guideline version it was made under, and any change that
 | Major change | Any change to a definition, decision rule, anchor, value list, aspect definition of an existing watch, or hard-case rule: anything that could change a label |
 | Minor change | Wording that changes no label, new examples, the quick reference, or a new watch's aspect definitions |
 | Stamp | `guideline_version` on every annotator row and adjudicated row in `gold.gold_labels`, on every few-shot example in `vectors.gold_examples`, and on every drift-check and calibration label |
-| Prompt link | Any change to the copied text (definitions, decision rules, aspect table, hard-case rules) changes the classifier's fixed prefix, so it produces a new `prompt_version`. That version must pass the release gate on the held-out set before it ships, and takes 10% of traffic first. The prompt bundle records the guideline version it was built from. |
+| Prompt link | Any change to the copied text (definitions, decision rules, aspect table, hard-case rules) changes the classifier's fixed prefix, so it produces a new `prompt_version`. That version must pass the release gate on the held-out set before it ships, and first labels a seeded 10% of requests as shadow rows. The prompt bundle records the guideline version it was built from. |
 | Gold labels after a major change | Items whose labels the change could alter are re-adjudicated and restamped. The gate scores a prompt only against held-out labels made under the same major version; few-shot examples from an older major version are re-adjudicated or excluded from retrieval. |
 | In-flight items | An item whose two rows were made under different major versions goes to adjudication under the newer version. |
 | Ownership | The senior adjudicator owns this document and proposes changes; the development lead approves major changes, because they move the release gate. |
@@ -560,7 +560,7 @@ Every label carries the guideline version it was made under, and any change that
 | Unsure | Tick + one-line note | Always goes to the adjudicator |
 | Identity | Never guess | No author traits, no searching, no names in notes |
 | Adjudication | Any field differs, flag, skip, Unsure | Decide by rule id; agreement uses submitted rows |
-| Alpha floor | 0.4 per language (sentiment, both stances) | Below it: revise, relabel; ceiling not used as a gate |
+| Alpha floor | 0.4 per language (sentiment, both stances) | At or below it: revise, relabel; ceiling not used as a gate |
 | Version | `guideline_version` on every label | Copied-text change → new `prompt_version` → release gate |
 
 ## Related documents

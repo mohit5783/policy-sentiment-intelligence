@@ -243,7 +243,7 @@ Hygiene makes a pass over the whole period, because coordinated bursts and copy-
 
 The analyst (Opus 5.5) produces the findings pack, the writer's only data input, at about 10,000 tokens. It works through a tool loop of about 400,000 input tokens per run.
 
-- **Figures.** It calls `run_metric` for the catalogue below. Each figure in the pack has an id and carries its metric name, parameters and `snapshot_id`. The analyst chooses which figures matter; it never computes one.
+- **Figures.** It calls `run_metric` for the catalogue below. Each figure in the pack has an id and carries its metric name, `metric_version`, parameters and `snapshot_id`. The analyst chooses which figures matter; it never computes one.
 - **Spikes and drivers.** It runs `spike_detection`, then calls `get_events(watch, from, to)` for events dated the spike day or the day before, and searches news in the snapshot. A spike with no match is recorded as "no matched event"; no cause is invented. Drivers may draw on stance and emotion distributions.
 - **Themes.** It runs `theme_clusters`; Haiku 5.5 names each cluster from its most central mentions (up to 40 naming calls per weekly run, the planning allowance). Cluster sizes and shares come from the metric, not from the namer.
 - **Quotes.** It retrieves candidates with `search_mentions` (metadata filter, `bot_score` below 0.5, hybrid search, rerank, at most two per `author_hash`). It keeps only quotes that resolve to a retained `mention_id` in the snapshot and pass the rule-based identifiability checks the critic also runs. A quote whose mention links to an image or video is marked for the editor's attention ([R-13](risk-register.md)).

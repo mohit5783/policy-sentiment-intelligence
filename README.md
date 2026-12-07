@@ -85,7 +85,7 @@ Each decision has an architecture decision record with the alternatives consider
 | Decision | Why | Record |
 | --- | --- | --- |
 | Licensed and official data only; no scraping | Legal footing, and a missing source is stated, never filled | [ADR 0001](docs/adr/0001-licensed-and-official-data-only.md) |
-| Google Cloud in asia-southeast1, through the government's cloud framework; AWS Malaysia as fallback | Data residency, procurement path, Claude on Vertex AI in-region | [ADR 0002](docs/adr/0002-google-cloud-asia-southeast1-via-mygovcloud.md) |
+| Google Cloud in asia-southeast1, through the government's cloud framework; AWS Malaysia as fallback | Data residency, procurement path, Claude on Vertex AI in-region where offered, confirmed per model at go-live | [ADR 0002](docs/adr/0002-google-cloud-asia-southeast1-via-mygovcloud.md) |
 | Claude models tiered by job: Haiku labels, Sonnet critiques, Opus analyses and writes | The cheapest model that passes each job's release gate | [ADR 0003](docs/adr/0003-claude-on-vertex-tiered-by-job.md) |
 | Self-hosted multilingual embeddings and reranker | Comment text stays in-region; Malay, Chinese and Tamil retrieval quality | [ADR 0004](docs/adr/0004-self-hosted-embeddings-and-reranker.md) |
 | RAG never counts | Every number comes from a named SQL metric over a frozen snapshot; retrieval only finds evidence and quotes | [ADR 0005](docs/adr/0005-rag-never-counts.md) |

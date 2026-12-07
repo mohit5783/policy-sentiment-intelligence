@@ -268,11 +268,11 @@ The step timeouts are initial design settings, not measurements; Phase 2 report-
 | Skill sent | `input` the orchestrator supplies | Where the references come from |
 | --- | --- | --- |
 | `score_mentions` | `run_id` (daily id), `watch_id`, mention id range | The daily execution's load window, as the `normaliser` step reports it |
-| `classify_batch` | `run_id` (daily id), mention id range | Same range; a follow-up job reuses it, and the classifier selects only mentions still without a current-version label |
-| `classify_catchup` | `run_id`, mention id range | The completeness check's unlabelled ranges, passed through unchanged |
+| `classify_batch` | `run_id` (daily id), `watch_id`, `mode` (`daily` or `followup`), `versions` from `ops.classifier_releases`, and for `daily` the `mention_range` | The daily cut's load window; a `followup` task carries no range and submits only requests due a retry or a split |
+| `classify_catchup` | `run_id`, `watch_id`, `snapshot_id`, `mention_range` (the period and the load window up to `ingest_hwm`), `stop_at` 08:00 MYT | `freeze_snapshot`: the period, `ingest_hwm` and the completeness check's unlabelled count |
 | `score_period` | `run_id`, `snapshot_id` | `freeze_snapshot` |
 | `build_findings` | `run_id`, `snapshot_id` | The sealed snapshot |
-| `write_draft` | `run_id`, findings pack version, critic notes flag, editor notes flag | The `build_findings` artifact; the last `check_draft` artifact; the console's send-back callback |
+| `write_draft` | `run_id`, `findings_version`, and on a revision `revise` (`from_version_no` and `reason`: `critic_fixes` or `editor_send_back`) | The `build_findings` artifact; the last `check_draft` artifact; the console's send-back callback |
 | `check_draft` | `run_id`, `snapshot_id`, draft version | The `write_draft` artifact, or the editor's version on a re-check |
 | `draft_watch` | `run_id` (watch-draft id), `watch_id`, draft config version | `start_run` |
 

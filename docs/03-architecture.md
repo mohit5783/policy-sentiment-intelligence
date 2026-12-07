@@ -46,7 +46,7 @@ flowchart TB
     SPEC -- model calls --> VAI["Vertex AI: Claude"]
 ```
 
-Notice that no arrow runs from an agent to a store: every path from the agent layer to data passes through an MCP server.
+Notice that no arrow runs from an agent to a store: every path from the agent layer to mention, label and report data passes through an MCP server. The two bounded exceptions in [Structural rules](#structural-rules), the orchestrator's `ops` control tables and the classifier's `psi_staging` dataset, hold no such data.
 
 | Layer | Parts | Job |
 | --- | --- | --- |
@@ -196,6 +196,7 @@ flowchart TB
     AGT -- MCP --> MCPL
     AGT -- model calls --> VAI
     MWH --> BQ
+    MWH --> PG
     MRT --> PG
     MRT --> RMOD
     MPK --> PG
@@ -224,7 +225,7 @@ Notice that Cloud Workflows drives both the jobs and the orchestrator, while onl
 | `analyst` | Cloud Run service, Python with ADK, Claude Opus 5.5 (Claude Haiku 5.5 names clusters) | Runs named metrics, ties spikes to events, clusters themes, picks quotes; saves the findings pack | `mcp-warehouse`, `mcp-retrieval`, `mcp-policy-kb`, `mcp-reports`, `meltwater-relay`; Vertex AI |
 | `writer` | Cloud Run service, Python with ADK, Claude Opus 5.5 | Drafts the briefing and eight headline variants from the findings pack | `mcp-reports`, `mcp-retrieval`, `mcp-policy-kb`; Vertex AI |
 | `critic` | Cloud Run service, Python with ADK, Claude Sonnet 5.5 | Checks every number, claim, quote and identifiability; returns pass or notes (Phase 2) | `mcp-warehouse`, `mcp-retrieval`, `mcp-policy-kb`, `mcp-reports`; Vertex AI |
-| `mcp-warehouse` | Cloud Run service, MCP server | Named metrics, mention reads, snapshots, owned writes for classifications and hygiene scores | BigQuery |
+| `mcp-warehouse` | Cloud Run service, MCP server | Named metrics, mention reads, snapshots, owned writes for classifications and hygiene scores | BigQuery; Cloud SQL (`ops.classifier_releases`, `ops.release_gates`, read-only, to pin a snapshot) |
 | `mcp-retrieval` | Cloud Run service, MCP server | Metadata filter, hybrid full-text and vector search, reranking, author spread; few-shot examples for the classifier | Cloud SQL (vector store); `retrieval-models` |
 | `retrieval-models` | Cloud Run service, internal, scales to zero; model weights baked into the image and pinned by checksum | Query embedding with multilingual-e5-large and reranking with bge-reranker-v2-m3. A reranker failure fails the call; there is no silent fallback | Called only by `mcp-retrieval` |
 | `mcp-policy-kb` | Cloud Run service, MCP server | Policy record per watch (approved watch config, aspect definitions, policy summary, watch memory) and dated events | Cloud SQL (policy KB, operations tables read-only), `docs` bucket |
@@ -246,7 +247,7 @@ A new classifier version is a release-record change, not a traffic split: as a c
 | `collect-policy` | Checks official sources daily; writes only when a policy text changes | `daily-cycle` | Official sources; `raw` bucket |
 | `normaliser` | Maps raw payloads to the mention schema, drops duplicates by platform post id and URL; loads policy documents, sections and event rows into the policy KB | `daily-cycle`, `owned-cycle` | `raw` bucket; BigQuery; Cloud SQL (policy KB); `docs` bucket |
 | `embed` | Embeds retained new mentions, policy sections, approved report sections and the gold-set few-shot pool with multilingual-e5-large (`passage:` prefix); every vector row records the embedding model and image digest | `daily-cycle`; `report-run` after approval and for catch-up arrivals | BigQuery (read); Cloud SQL (vector store) |
-| `drift-check` | The weekly drift check, in code with no model: on Monday draws each watch's seeded sample of 100 mentions into the labelling queue; once the annotator's labels are in, scores them against the current classifier labels, and on a breach sets the watch's `drift_hold`, writes `drift.hold` to the audit log and raises an escalation to the editor ([Evaluation plan](07-evaluation-plan.md#weekly-drift-check)) | Cloud Scheduler job `drift`, daily at 09:00 MYT (draws on Mondays, scores when a sample is complete) | BigQuery (read); Cloud SQL (`gold.drift_samples`, `ops.release_gates` read, `ops.watches.drift_hold`, `ops.escalations`, audit log) |
+| `drift-check` | The weekly drift check, in code with no model: on Monday draws each watch's seeded sample of 100 mentions into the labelling queue; once the annotator's labels are in, scores them against the current classifier labels, and on a breach sets the watch's `drift_hold`, writes `drift.hold` to the audit log and raises an escalation to the editor ([Evaluation plan](07-evaluation-plan.md#weekly-drift-check)) | Cloud Scheduler job `drift`, daily at 09:00 MYT (draws on Mondays, scores when a sample is complete) | BigQuery (read `mentions`, `classifications`, `hygiene_flags`); Cloud SQL (`gold.drift_samples`; read `ops.release_gates` and `ops.classifier_releases`; `ops.watches.drift_hold`, `ops.escalations`, audit log) |
 
 Collectors replace author identifiers with `author_hash`, and `@handle` tokens inside post and comment text with `@user`, before a payload is written; everything else in the raw payload lands unchanged. A collector that cannot read the salt writes nothing. How the normaliser maps fields, dedupes and derives event rows is in [System design](02-system-design.md).
 
@@ -273,7 +274,7 @@ A workflow waits for an A2A task through a Workflows callback: the orchestrator 
 | Vector store | Cloud SQL for PostgreSQL with pgvector, database `psi`, schema `vectors`, HNSW index, partitioned by watch and month | `embed` | `mcp-retrieval` |
 | Policy KB | Cloud SQL database `psi`, schema `policy`; documents in the `docs` bucket | `normaliser` | `mcp-policy-kb` |
 | Report store | Cloud SQL database `psi`, schema `reports`; files in the `docs` bucket | `mcp-reports` (findings packs, drafts), `editor-console` (editor versions, decisions, released PDFs) | `mcp-reports`; `editor-console` |
-| Operations tables | Cloud SQL database `psi`, schema `ops`: watch state and draft configs, approvals, watch memory, the orchestrator's run, task, queue and escalation records, classifier releases, release-gate summaries, audit log | `editor-console` (draft configs, approvals, standing corrections, hold lifts), `orchestrator` (run, task, queue and escalation records, watch-builder drafts, classifier release states), `drift-check` (`drift_hold`, escalations), the release-gate job (gate summaries), every MCP server (audit log) | `orchestrator`; `editor-console`; `mcp-policy-kb` (approved config and watch memory, read-only) |
+| Operations tables | Cloud SQL database `psi`, schema `ops`: watch state and draft configs, approvals, watch memory, the orchestrator's run, task, queue and escalation records, classifier releases, release-gate summaries, audit log | `editor-console` (draft configs, approvals, standing corrections, hold lifts), `orchestrator` (run, task, queue and escalation records, watch-builder drafts, classifier release states), `drift-check` (`drift_hold`, escalations), the release-gate job (gate summaries), every MCP server (audit log) | `orchestrator`; `editor-console`; `mcp-policy-kb` (approved config and watch memory, read-only); `mcp-warehouse` (classifier releases and gate summaries, read-only); `mcp-reports` (watch memory, read-only); `drift-check` (gate summaries, classifier releases) |
 | Gold set | Cloud SQL database `psi`, schema `gold`: items, two annotators' labels and adjudicated labels, pool or held-out split, drift samples, retrieval queries and judgements | `editor-console` (labelling queue), `drift-check` (drift samples) | `mcp-retrieval` (few-shot pool only, through `search_examples`); the release-gate job in staging |
 | Credentials | Secret Manager: Meltwater token, platform tokens, author-hash salt | Platform engineer, through Terraform-managed access | Collectors and `ingest-webhook` (salt, one per environment); collectors and `meltwater-relay` (tokens) |
 
@@ -297,7 +298,7 @@ Every skill takes references and returns references or a small structured result
 | Classifier | `classify_batch` | `run_id`, mention id range | Count classified, classification table version | Orchestrator (daily) |
 | Classifier | `classify_catchup` | `run_id`, `watch_id`, `snapshot_id`, mention id range, stop time (08:00 MYT) | Cancels the outstanding batch job for the range, labels through the standard API until 08:00 MYT; returns count classified, count left unlabelled, classification table version | Orchestrator (report day) |
 | Analyst | `build_findings` | `run_id`, `snapshot_id` | Findings pack version | Orchestrator |
-| Writer | `write_draft` | `run_id`, findings pack version, optional critic notes, flag for editor notes on the previous version | Draft version | Orchestrator |
+| Writer | `write_draft` | `run_id`, `findings_version`, and on a revision `revise`: the version it revises and the reason (critic fixes or editor send-back) | Draft version | Orchestrator |
 | Critic | `check_draft` | `run_id`, `snapshot_id`, draft version | Pass or fail, with notes that name figures by id and quotes by `mention_id`, never by text | Orchestrator |
 
 The canonical classifier card is in [Agents overview](agents/README.md); the cards for all seven agents are in `docs/agents/cards/`.

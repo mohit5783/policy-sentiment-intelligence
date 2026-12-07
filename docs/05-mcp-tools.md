@@ -40,7 +40,7 @@ The five rules, and where each is enforced:
 | --- | --- |
 | Named metrics, not raw SQL | No input schema has a property that takes SQL, a table name or a column name. `run_metric` accepts only the 19 names in the [catalogue](#named-metric-catalogue); the SQL lives in the versioned metric library inside `mcp-warehouse` ([ADR 0005](adr/0005-rag-never-counts.md)). |
 | `run_id` in `_meta` on every call | The server reads `_meta.run_id` before anything else. A call without it returns `RUN_ID_REQUIRED` and is audited as `denied`. A tool that also takes `run_id` as an argument refuses a value that differs from `_meta`, except `get_snapshot`, which may read another report run of the same watch, such as the previous one. |
-| `author_hash` never an argument, returned only where the data model allows | No input schema has a property whose name contains `author`, and the server refuses any string argument shaped like a hash (64 hex characters) with `FORBIDDEN_ARGUMENT`. `author_hash` appears in exactly two response shapes: the `scoring` view of `query_mentions` (hygiene only, for duplicate and cross-account rules) and the `quote` view (analyst and console only, for the two-quotes-per-author check and [FR-18](01-prd.md#fr-18-enforce-roles) quote lookups). `author_signals` appear only in the `scoring` view. |
+| `author_hash` never an argument, returned only where the data model allows | No input schema has a property whose name contains `author`, and the server refuses any string argument shaped like a hash (64 hex characters) with `FORBIDDEN_ARGUMENT`. `author_hash` appears in exactly two response shapes: the `scoring` view of `query_mentions` (hygiene only, for duplicate and cross-account rules) and the `quote` view (analyst, critic and console, for mentions named by id, for the two-quotes-per-author check and [FR-18](01-prd.md#fr-18-enforce-roles) quote lookups). `author_signals` appear only in the `scoring` view. |
 | No handle fields in any response | Every output schema sets `additionalProperties: false` at every level and contains none of the denied field names listed in [Contract tests](#contract-tests). The relay drops author fields from Meltwater results by field allow-list. |
 | Every call audited, ids and parameters only | One `ops.audit_log` row per call with result `ok`, `denied` or `error`; free text is logged as its SHA-256 and length ([Data model](04-data-model.md#opsaudit_log)). A call whose audit row cannot be written fails. |
 
@@ -1320,7 +1320,7 @@ Stores one draft as a new version. The draft holds no typed number or quote: fig
 | --- | --- |
 | Schema | The draft document schema in [Writer](agents/writer.md#the-draft-document); `additionalProperties: false` at every level |
 | Server checks | `doc.run_id` equals the argument and `_meta.run_id`; `doc.snapshot_id` is the run's snapshot; `findings_version` is the run's saved pack; every required section of `template_id` appears exactly once and no other key appears; every placeholder matches the placeholder grammar, and each block's `figure_refs`, `quote_refs` and `event_refs` list exactly the placeholders in its text; every `figure_id` and `quote_id` exists in the pack, and every `event_id` exists in the policy KB as of the snapshot; exactly eight headlines, none with an em dash |
-| Version fields | `cycle` and `critic_round` in the doc must equal the values the server derives: `cycle` is 1 plus the editor send-backs recorded for the report, and `critic_round` is 0 for the cycle's first draft, then 1 and 2. A mismatch is `REQUEST_INVALID`. The server assigns `version_no` (next in the report) and stores the doc's `headlines` and `body` in the columns of the same names, its `prompt_version`, `model_version` and `renderer_version`, and the writer's service account in `created_by` ([Data model](04-data-model.md#reportsreports-and-reportsreport_versions)). |
+| Version fields | `cycle` and `critic_round` in the doc must equal the values the server derives: `cycle` is 1 plus the editor send-backs recorded for the report, and `critic_round` is 0 for the cycle's first draft, then 1 and 2. A mismatch is `REQUEST_INVALID`. The server assigns `version_no` (next in the report) and stores the whole doc in `body`, its headlines also in `headlines`, its `prompt_version`, `model_version` and `renderer_version` in their columns, and refuses a null `prompt_version`, `model_version` or `critic_round`, which only editor versions may carry. It records the writer's service account in `created_by` ([Data model](04-data-model.md#reportsreports-and-reportsreport_versions)). |
 | Round limit | A fourth writer version in one cycle is refused with `ROUND_LIMIT`: the writer gets at most two rounds of fixes, and a third failure goes to the editor ([System design](02-system-design.md#6-critic-loop)) |
 | Limits | Doc at most 512 KiB; timeout 15 seconds |
 | Specific errors | `REQUEST_INVALID` (`details.paths`); `ROUND_LIMIT`; `NOT_FOUND` (no findings pack, or unknown template) |
@@ -1351,7 +1351,7 @@ Stores one draft as a new version. The draft holds no typed number or quote: fig
       "author_kind": {"enum": ["writer", "editor"]},
       "status": {"enum": ["drafting", "checking", "editor_review", "approved"]},
       "created_at": {"$ref": "common.json#/$defs/instant"},
-      "critic_result": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/critic_result"}]},
+      "critic_result": {"oneOf": [{"type": "null"}, {"$ref": "https://psi.internal/schemas/critic-result/1.json"}]},
       "edit_class": {"enum": ["minor", "substantive", null]},
       "approved": {"type": "boolean"},
       "removed_quote_ids": {"type": "array", "items": {"$ref": "common.json#/$defs/quote_id"}},
@@ -1430,7 +1430,7 @@ Relay errors: `PERMISSION_DENIED` (tool not allowed for the caller), `FORBIDDEN_
 
 ## Access matrix
 
-Each cell is a grant on the caller's service account; a call outside its cell is refused by the server and audited as `denied`. R is read, W is an owned write, D is drafting a Meltwater saved search. This matrix extends the one in [Architecture](03-architecture.md#mcp-access-matrix) with `record_run_state`, `save_critic_result` and the views and subsets that each grant carries.
+Each cell is a grant on the caller's service account; a call outside its cell is refused by the server and audited as `denied`. R is read, W is an owned write, D is drafting a Meltwater saved search. This matrix repeats the one in [Architecture](03-architecture.md#mcp-access-matrix) and adds the views and subsets that each grant carries.
 
 | Server | Tool | Orch. | Watch builder | Hygiene | Classifier | Analyst | Writer | Critic | Console |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |

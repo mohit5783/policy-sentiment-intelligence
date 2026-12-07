@@ -475,7 +475,7 @@ Drift alarms, all to the platform engineer:
 | Query evaluator tests | dev | The same query fixtures the watch builder's validator uses parse identically; field operators fail |
 | Recorded-fixture passes | dev | Daily, catch-up and period passes over recorded fixture days, with invented text and fake hashes, equal golden outputs row for row. Synthetic campaigns are injected into fixture days (a copy-paste wave from new accounts, an aged-account wave, an honest late-night surge) and give the expected flags and outcomes. |
 | Labelled bot and organic samples | staging | Groups and mentions labelled independently by two reviewers (the platform engineer and the senior adjudicator) from what hygiene sees, with each `author_hash` replaced by a per-sample letter. Hard organic cases are included: shared headlines, petition text, short agreement replies, an announcement surge. Precision and recall of `likely_bot` and of each coordination flag are recorded per version; a candidate may not lower `likely_bot` precision. |
-| Replay | prod, before promotion | The procedure in [Changing the rules](#changing-the-rules) |
+| Replay | staging on the replay set, then prod before promotion | In staging, the release gate's hygiene replay on copied snapshots ([Evaluation plan](../07-evaluation-plan.md#what-triggers-the-gate)); in prod, the replay over live sealed snapshots in [Changing the rules](#changing-the-rules), because only prod holds the current weeks and the candidate's shadow rows |
 | Privacy scan | dev and staging | No row, artifact or log line contains `author_hash`, `author_signals` or comment text |
 
 ## Related documents

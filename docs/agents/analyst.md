@@ -465,7 +465,7 @@ A driver explains one shift: what moved, what it is tied to, and what people say
 
 Note rules:
 
-- **No numerals.** A digit standing alone, in a percentage or in a date is rejected by code. Numbers reach the writer only through figure ids; dates only through `event_id` and the spike's `day`. Terms that contain digits as part of a word, such as a fuel grade name, are allowed.
+- **No numerals.** A digit standing alone, in a percentage or in a date is rejected by code. Numbers reach the writer only through figure ids; dates only through `event_id` and the spike's `day`. Terms that contain digits as part of a word, such as a product code, are allowed.
 - **Every comparison rests on a cited figure.** "Mockery is the most common emotion on `access`" needs the `emotion_distribution` figure for that aspect in the driver's figure ids.
 - **Linking words follow the spike outcome.** "Tied to" needs a matched `event_id`; "coincided with news coverage of" needs news mention ids; otherwise "no matched event". "Caused", "because of", "due to", "led to" and "triggered" are never used.
 - **Stance on the policy and stance on the government stay separate.**
@@ -481,7 +481,7 @@ An illustrative driver and quote, with placeholders where the pack holds ids and
   "figure_ids": ["F031", "F032", "F058"],
   "event_id": "ev-<ULID of the matched rollout event>",
   "quote_ids": ["Q04"],
-  "note": "Sentiment on access turned more negative, tied to the rollout of eligibility checks at stations. Comments describe queues and card readers failing; mockery is the most common emotion on this aspect."
+  "note": "Sentiment on access turned more negative, tied to the rollout of the registration system. Comments describe queues and the registration website failing; mockery is the most common emotion on this aspect."
 }
 ```
 

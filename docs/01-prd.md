@@ -237,7 +237,7 @@ The classifier labels each retained mention for sentiment, aspects, stance, emot
 | `sentiment` | Score from −1 to +1 and a label: negative, neutral or positive |
 | `aspects` | The watch's aspects mentioned, each with its own sentiment |
 | `stance_policy`, `stance_govt` | Position on the policy and, separately, on the government |
-| `emotion` | anger, worry, relief, approval or mockery |
+| `emotion` | anger, worry, relief, approval, mockery or none |
 | `sarcasm` | Flag, because sarcasm flips the literal sentiment |
 | `bot_score` | 0 to 1, from hygiene |
 | `confidence`, `model_version`, `prompt_version` | So every label traces to the model and prompt that made it |
@@ -288,7 +288,7 @@ Acceptance criteria:
 Every figure in a report comes from a named metric run over the warehouse for the run's snapshot. Retrieval supplies evidence and quotes; it never counts, and no LLM computes a number ([ADR 0005](adr/0005-rag-never-counts.md)).
 
 Acceptance criteria:
-- Every figure in the findings pack carries its metric name, parameters and `snapshot_id`.
+- Every figure in the findings pack carries its metric name, `metric_version`, parameters and `snapshot_id`.
 - Net sentiment uses the weighting in the [Report specification](#report-specification), and the unweighted figure is reported beside it.
 - The writer receives only the findings pack, the template, the style guide, the policy facts and watch memory, and past approved reports; it never sees raw comments.
 
@@ -351,7 +351,7 @@ People sign in with SSO and hold one of four roles: editor, analyst, admin or an
 | Capability | Editor | Analyst | Admin | Annotator |
 | --- | --- | --- | --- | --- |
 | Read drafts, findings packs and aggregate metrics | Yes | Yes | Yes | No |
-| Read a quoted mention by `mention_id` (text and `author_hash` only) | Yes | Yes | No | No |
+| Read a quoted mention by `mention_id` (its text, labels and `author_hash`; never a name or handle) | Yes | Yes | No | No |
 | Approve, edit or send back a report | Yes | No | No | No |
 | Approve a new or changed watch | Yes | No | No | No |
 | Create, edit, pause or retire a watch | No | No | Yes | No |

@@ -860,7 +860,7 @@ CREATE TABLE reports.report_versions (
   prompt_version     text,                     -- writer prompt version, for writer versions
   model_version      text,                     -- exact writer model version, for writer versions
   renderer_version   text        NOT NULL,     -- renderer library version that resolves the placeholders
-  body               jsonb       NOT NULL,     -- sections of blocks: text with placeholders, plus figure, quote and event refs
+  body               jsonb       NOT NULL,     -- the whole draft document: ids, versions, sections of blocks with placeholders and refs
   headlines          jsonb       NOT NULL CHECK (jsonb_typeof(headlines) = 'array'
                                                  AND jsonb_array_length(headlines) = 8),
   critic_result      jsonb,                    -- the critic result document: verdict, checks, fixes by reference
@@ -875,7 +875,7 @@ CREATE TABLE reports.report_versions (
 );
 ```
 
-`body` and `headlines` follow the draft document schema in [Writer](agents/writer.md#the-draft-document), and `critic_result` the critic result schema in [Critic](agents/critic.md#check_draft). A number or quote appears in `body` only as a placeholder such as `{{F012}}` or `{{Q03}}`, listed in the block's references, so the critic recomputes a number from its figure and finds a quote by its `mention_id` without parsing prose. An editor version is stored in the same shape: the console turns the editor's edits back into placeholders where a figure or quote is kept, and a changed figure or quote is checked again ([Critic](agents/critic.md)). `edit_class` is the evidence for the Phase 2 gate, where a minor edit changes wording only ([Roadmap](roadmap.md#phase-2-full-system)).
+`body` holds the whole draft document, as the schema in [Writer](agents/writer.md#the-draft-document) defines it, and `headlines` repeats its headlines for the approval columns; and `critic_result` the critic result schema in [Critic](agents/critic.md#check_draft). A number or quote appears in `body` only as a placeholder such as `{{F012}}` or `{{Q03}}`, listed in the block's references, so the critic recomputes a number from its figure and finds a quote by its `mention_id` without parsing prose. An editor version is stored in the same shape: the console turns the editor's edits back into placeholders where a figure or quote is kept, and a changed figure or quote is checked again ([Critic](agents/critic.md)). `edit_class` is the evidence for the Phase 2 gate, where a minor edit changes wording only ([Roadmap](roadmap.md#phase-2-full-system)).
 
 ### `ops.watches` and `ops.watch_memory`
 
@@ -1304,15 +1304,15 @@ Agents hold no credentials; they read only through their own MCP servers. The ta
 | Policy collector | Create objects | None | None | None |
 | Editor console | None | Append `watch_configs`; everything else through MCP servers | Read and write `ops.watches` (including lifting a drift hold), `ops.watch_memory`, editor versions and approvals in `reports`, `gold` | Read `reports/`; write released PDFs |
 | Orchestrator | None | None | Read and write its control tables (`ops.run_control`, `ops.a2a_tasks`, `ops.batch_queue`, `ops.escalations`) and the state of `ops.classifier_releases`; read `ops.watches`, write `ops.watches.draft_config` | None |
-| `drift-check` job | None | Read `mentions`, `classifications` | Write `gold.drift_samples`, `ops.watches.drift_hold`, `ops.escalations`; read `ops.release_gates` | None |
+| `drift-check` job | None | Read `mentions`, `classifications`, `hygiene_flags` | Write `gold.drift_samples`, `ops.watches.drift_hold`, `ops.escalations`; read `ops.release_gates`, `ops.classifier_releases` | None |
 | Release pipeline and gate scoring job | None | None | Write `ops.classifier_releases` (new versions) and `ops.release_gates` (one-way summaries from staging) | None |
 | Every service above | None | None | Insert into `ops.audit_log` | None |
 
 | Person (SSO role) | What they can read |
 | --- | --- |
-| Editor | Drafts, findings packs, aggregate metrics, and a quoted mention by `mention_id` (text and `author_hash` only) |
+| Editor | Drafts, findings packs, aggregate metrics, and a quoted mention by `mention_id` (its text, labels and `author_hash`; never a name or handle) |
 | Analyst | The same as the editor; cannot approve |
-| Admin | Watches, roles and the audit log; not quoted mentions |
+| Admin | Drafts, findings packs and aggregate metrics; watches, roles and the audit log; not quoted mentions |
 | Annotators, senior adjudicator | Their own queue of gold items, through the annotation view |
 | Platform engineer | Runs, snapshots, aggregates and logs. In prod, no standing read on the raw bucket or on mention text: access is a time-bound, logged grant for a named fault |
 
@@ -1333,6 +1333,7 @@ Retention follows the Meltwater licence and each platform's terms; counsel sets 
 | `policy` schema, `vectors.policy_chunks`, `policy/` objects | No (official texts) | Life of the watch plus report retention | Deletion job |
 | `gold` schema, `vectors.gold_examples` | Yes (labelled copies) | A named item in counsel's review, since gold items outlive their source mentions | Set by counsel |
 | `ops.audit_log` | No | Set by counsel | Drop monthly partitions |
+| Daily BigQuery table snapshots of `classifications`, `hygiene_flags`, `runs`, `snapshots`, `daily_aggregates`, `watch_configs` ([Deployment strategy](10-deployment-strategy.md#backup-and-recovery)) | No | Never longer than the source table's own retention | Snapshot expiration time set to match |
 | Hash salt | Not applicable | Life of the environment | Secret Manager |
 
 A retention check at each monthly review confirms no store holds data older than its period ([ADR 0001](adr/0001-licensed-and-official-data-only.md)). When mention rows expire, figures in older approved reports can no longer be recomputed; the report keeps its findings pack, and the fingerprint check says why.

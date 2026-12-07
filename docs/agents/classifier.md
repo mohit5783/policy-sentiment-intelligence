@@ -407,7 +407,7 @@ CREATE UNIQUE INDEX one_candidate_per_watch ON ops.classifier_releases (watch_id
 4. **Group.** Partition by `lang`. Within a language, order by `parent_id` (top-level items together), then `published_at`, then `mention_id`. Cut the ordered list into requests of 50, so replies to one post sit together; only the last request of each language may be shorter. The order is deterministic, so a rebuild gives the same requests.
 5. **Number.** Give the items of each request the numbers 1 to 50 in order, and write one ledger row per request with `mention_ids` in item order and each item's `text_sha256`.
 6. **Add examples.** Call `search_examples(mention_ids, watch, 30)`. The server queries by the mean of the request's stored embeddings and returns 30 few-shot pool items with adjudicated labels. If it reports mentions with no embedding under the pinned model, drop them from the request (they join the next day's selection) and rebuild it. Record the 30 `gold_item_id`s on the ledger row; every later attempt of the request reuses them.
-7. **Render.** Build each request row as in [Context packet](#context-packet) and write all rows to `psi_staging.batch_in_<job_key>`, where `job_key` is `<watch_id>_<yyyymmdd>_<seq>` (seq 0 for the daily job). If the serving revision carries a candidate, it also writes a shadow copy of each request, rendered with the candidate bundle and flagged `is_shadow` in the ledger (see [Canary and promotion](#canary-and-promotion)).
+7. **Render.** Build each request row as in [Context packet](#context-packet) and write all rows to `psi_staging.batch_in_<job_key>`, where `job_key` is `<watch_id>_<yyyymmdd>_<seq>` (seq 0 for the daily job). If the release record holds a `candidate` for the watch, it also writes a shadow copy of a seeded 10% of the requests, rendered with the candidate bundle and flagged `is_shadow` in the ledger (see [Canary and promotion](#canary-and-promotion)).
 8. **Submit.** Create one Vertex AI batch job from the input table to `psi_staging.batch_out_<job_key>`. Record the job id; each request's `request_id` becomes `<job_id>/<n>`. Wait for the job's terminal state, reading progress on a fixed polling interval.
 9. **Validate.** For each request, read its result row by `custom_id` and run [Output validation](#output-validation). Mark it `valid` or `invalid` in the ledger with a reason code.
 10. **Stage and write.** For each valid request, insert its decoded rows into `psi_staging.classifier_results` (only if none exist yet for that `request_id`), then call `write_classifications` (see [Staging and the merge](#staging-and-the-merge)). Mark it `written`.
@@ -555,6 +555,7 @@ stateDiagram-v2
     candidate --> promoting: gate passes, canary reviewed
     promoting --> current: backlog labelled, coverage complete
     current --> retired: a newer version becomes current
+    retired --> promoting: rollback, re-promoted through the pipeline
     rejected --> [*]
     retired --> [*]
 ```
